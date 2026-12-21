@@ -34,6 +34,7 @@ jobs:
       - name: Publish APK to Releases
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: latest
-          name: BillUp latest APK
+          tag_name: build-${{ github.run_number }}
+          name: BillUp build ${{ github.run_number }}
+          make_latest: true
           files: app/build/outputs/apk/debug/app-debug.apk
