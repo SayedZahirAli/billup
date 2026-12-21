@@ -8,7 +8,13 @@ import androidx.compose.runtime.setValue
 import org.json.JSONArray
 import org.json.JSONObject
 
-data class Product(val id: Long, val name: String, val price: Double)
+data class Product(
+    val id: Long,
+    val name: String,
+    val purchasePrice: Double,
+    val price: Double, // selling price
+    val purchasedFrom: String
+)
 
 data class Customer(val id: Long, val name: String, val phone: String)
 
@@ -27,6 +33,10 @@ data class Bill(
 }
 
 class AppState(context: Context) {
+    companion object {
+        const val DEFAULT_CUSTOMER = "WalkIN"
+    }
+
     private val prefs =
         context.applicationContext.getSharedPreferences("billup_data", Context.MODE_PRIVATE)
 
@@ -34,16 +44,25 @@ class AppState(context: Context) {
     val customers = mutableStateListOf<Customer>()
     val bills = mutableStateListOf<Bill>()
     val cart = mutableStateListOf<BillItem>()
-    var cartCustomer by mutableStateOf("")
+    var cartCustomer by mutableStateOf(DEFAULT_CUSTOMER)
+    var editingBillId by mutableStateOf<Long?>(null)
 
     init {
         load()
     }
 
     // ---- Products ----
-    fun addProduct(name: String, price: Double) {
-        products.add(Product(System.currentTimeMillis(), name, price))
+    fun addProduct(name: String, purchasePrice: Double, price: Double, purchasedFrom: String) {
+        products.add(Product(System.currentTimeMillis(), name, purchasePrice, price, purchasedFrom))
         save()
+    }
+
+    fun updateProduct(p: Product) {
+        val i = products.indexOfFirst { it.id == p.id }
+        if (i >= 0) {
+            products[i] = p
+            save()
+        }
     }
 
     fun removeProduct(p: Product) {
@@ -55,6 +74,14 @@ class AppState(context: Context) {
     fun addCustomer(name: String, phone: String) {
         customers.add(Customer(System.currentTimeMillis(), name, phone))
         save()
+    }
+
+    fun updateCustomer(c: Customer) {
+        val i = customers.indexOfFirst { it.id == c.id }
+        if (i >= 0) {
+            customers[i] = c
+            save()
+        }
     }
 
     fun removeCustomer(c: Customer) {
@@ -78,17 +105,44 @@ class AppState(context: Context) {
         if (q <= 0) cart.removeAt(index) else cart[index] = item.copy(qty = q)
     }
 
-    fun saveBill(): Bill? {
-        if (cart.isEmpty()) return null
+    // ---- Bills ----
+    fun startEdit(bill: Bill) {
+        cart.clear()
+        cart.addAll(bill.items)
+        cartCustomer = bill.customer
+        editingBillId = bill.id
+    }
+
+    fun cancelEdit() {
+        cart.clear()
+        cartCustomer = DEFAULT_CUSTOMER
+        editingBillId = null
+    }
+
+    private fun newBill(customer: String): Bill {
         val next = (bills.maxOfOrNull { it.number } ?: 0) + 1
         val now = System.currentTimeMillis()
-        val customer = cartCustomer.trim().ifEmpty { "Walk-in customer" }
-        val bill = Bill(now, next, now, customer, cart.toList())
-        bills.add(0, bill)
+        return Bill(now, next, now, customer, cart.toList())
+    }
+
+    fun saveBill(): Bill? {
+        if (cart.isEmpty()) return null
+        val customer = cartCustomer.trim().ifEmpty { DEFAULT_CUSTOMER }
+        val editId = editingBillId
+        val idx = if (editId != null) bills.indexOfFirst { it.id == editId } else -1
+        val saved: Bill
+        if (idx >= 0) {
+            saved = bills[idx].copy(customer = customer, items = cart.toList())
+            bills[idx] = saved
+        } else {
+            saved = newBill(customer)
+            bills.add(0, saved)
+        }
         cart.clear()
-        cartCustomer = ""
+        cartCustomer = DEFAULT_CUSTOMER
+        editingBillId = null
         save()
-        return bill
+        return saved
     }
 
     fun removeBill(b: Bill) {
@@ -100,7 +154,14 @@ class AppState(context: Context) {
     private fun save() {
         val p = JSONArray()
         products.forEach {
-            p.put(JSONObject().put("id", it.id).put("name", it.name).put("price", it.price))
+            p.put(
+                JSONObject()
+                    .put("id", it.id)
+                    .put("name", it.name)
+                    .put("purchase", it.purchasePrice)
+                    .put("price", it.price)
+                    .put("from", it.purchasedFrom)
+            )
         }
         val c = JSONArray()
         customers.forEach {
@@ -135,7 +196,15 @@ class AppState(context: Context) {
             val p = JSONArray(prefs.getString("products", "[]"))
             for (i in 0 until p.length()) {
                 val o = p.getJSONObject(i)
-                products.add(Product(o.getLong("id"), o.getString("name"), o.getDouble("price")))
+                products.add(
+                    Product(
+                        o.getLong("id"),
+                        o.getString("name"),
+                        o.optDouble("purchase", 0.0),
+                        o.getDouble("price"),
+                        o.optString("from", "")
+                    )
+                )
             }
             val c = JSONArray(prefs.getString("customers", "[]"))
             for (i in 0 until c.length()) {

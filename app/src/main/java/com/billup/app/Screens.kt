@@ -2,6 +2,8 @@ package com.billup.app
 
 import android.content.Context
 import android.content.Intent
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -13,10 +15,14 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Share
@@ -41,6 +47,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -56,6 +63,8 @@ import java.util.Date
 import java.util.Locale
 
 fun money(v: Double): String = "\u20B9" + String.format(Locale.US, "%.2f", v)
+
+fun plain(v: Double): String = if (v == v.toLong().toDouble()) v.toLong().toString() else v.toString()
 
 fun formatDate(ms: Long): String =
     SimpleDateFormat("dd MMM yyyy, hh:mm a", Locale.getDefault()).format(Date(ms))
@@ -104,7 +113,7 @@ fun BillUpApp(state: AppState) {
         Box(modifier = Modifier.padding(padding).fillMaxSize()) {
             when (tab) {
                 0 -> NewBillScreen(state, onSaved = { tab = 1 })
-                1 -> BillsScreen(state)
+                1 -> BillsScreen(state, onEdit = { tab = 0 })
                 2 -> ProductsScreen(state)
                 else -> CustomersScreen(state)
             }
@@ -112,43 +121,59 @@ fun BillUpApp(state: AppState) {
     }
 }
 
+class FieldSpec(
+    val label: String,
+    val numeric: Boolean = false,
+    val optional: Boolean = false,
+    val phone: Boolean = false
+)
+
 @Composable
-fun TwoFieldDialog(
+fun FormDialog(
     title: String,
-    firstLabel: String,
-    secondLabel: String,
-    secondNumeric: Boolean,
+    specs: List<FieldSpec>,
+    initial: List<String>,
+    confirmText: String,
     onDismiss: () -> Unit,
-    onConfirm: (String, String) -> Unit
+    onConfirm: (List<String>) -> Unit
 ) {
-    var first by remember { mutableStateOf("") }
-    var second by remember { mutableStateOf("") }
-    val valid = first.isNotBlank() && (!secondNumeric || second.toDoubleOrNull() != null)
+    val values = remember { mutableStateListOf<String>().apply { addAll(initial) } }
+    val valid = specs.indices.all { i ->
+        val v = values[i].trim()
+        when {
+            i == 0 -> v.isNotEmpty()
+            specs[i].numeric -> if (v.isEmpty()) specs[i].optional else v.toDoubleOrNull() != null
+            else -> true
+        }
+    }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(
-                    value = first,
-                    onValueChange = { first = it },
-                    label = { Text(firstLabel) },
-                    singleLine = true
-                )
-                OutlinedTextField(
-                    value = second,
-                    onValueChange = { second = it },
-                    label = { Text(secondLabel) },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(
-                        keyboardType = if (secondNumeric) KeyboardType.Decimal else KeyboardType.Phone
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                specs.forEachIndexed { i, spec ->
+                    OutlinedTextField(
+                        value = values[i],
+                        onValueChange = { values[i] = it },
+                        label = { Text(spec.label) },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(
+                            keyboardType = when {
+                                spec.numeric -> KeyboardType.Decimal
+                                spec.phone -> KeyboardType.Phone
+                                else -> KeyboardType.Text
+                            }
+                        )
                     )
-                )
+                }
             }
         },
         confirmButton = {
-            TextButton(onClick = { onConfirm(first.trim(), second.trim()) }, enabled = valid) {
-                Text("Add")
+            TextButton(onClick = { onConfirm(values.map { it.trim() }) }, enabled = valid) {
+                Text(confirmText)
             }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
@@ -156,17 +181,53 @@ fun TwoFieldDialog(
 }
 
 @Composable
+private fun SuggestionRow(text: String, onClick: () -> Unit) {
+    Text(
+        text,
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(8.dp))
+            .clickable(onClick = onClick)
+            .padding(12.dp)
+    )
+}
+
+@Composable
 fun NewBillScreen(state: AppState, onSaved: () -> Unit) {
     var showCustom by remember { mutableStateOf(false) }
-    var prodMenu by remember { mutableStateOf(false) }
+    var customName by remember { mutableStateOf("") }
     var custMenu by remember { mutableStateOf(false) }
+    var query by remember { mutableStateOf("") }
     val total = state.cart.sumOf { it.amount }
+    val q = query.trim()
+    val suggestions =
+        if (q.isEmpty()) emptyList<Product>()
+        else state.products.filter { it.name.contains(q, ignoreCase = true) }.take(6)
+    val editingNumber = state.bills.firstOrNull { it.id == state.editingBillId }?.number
+    val isEditing = state.editingBillId != null
 
     LazyColumn(
         modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
         contentPadding = PaddingValues(vertical = 12.dp)
     ) {
+        if (isEditing) {
+            item {
+                Card(modifier = Modifier.fillMaxWidth()) {
+                    Row(
+                        modifier = Modifier.padding(start = 12.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            if (editingNumber != null) "Editing Bill #$editingNumber" else "Editing bill",
+                            modifier = Modifier.weight(1f),
+                            style = MaterialTheme.typography.titleMedium
+                        )
+                        TextButton(onClick = { state.cancelEdit() }) { Text("Cancel edit") }
+                    }
+                }
+            }
+        }
         item {
             OutlinedTextField(
                 value = state.cartCustomer,
@@ -195,31 +256,38 @@ fun NewBillScreen(state: AppState, onSaved: () -> Unit) {
                         }
                     }
                 }
-                Box {
-                    OutlinedButton(
-                        onClick = { prodMenu = true },
-                        enabled = state.products.isNotEmpty()
-                    ) { Text("Add product") }
-                    DropdownMenu(expanded = prodMenu, onDismissRequest = { prodMenu = false }) {
-                        state.products.forEach { p ->
-                            DropdownMenuItem(
-                                text = { Text("${p.name} - ${money(p.price)}") },
-                                onClick = {
-                                    state.addToCart(p.name, p.price)
-                                    prodMenu = false
-                                }
-                            )
-                        }
-                    }
-                }
+                OutlinedButton(onClick = {
+                    customName = ""
+                    showCustom = true
+                }) { Text("+ Custom item") }
             }
         }
         item {
-            OutlinedButton(onClick = { showCustom = true }) { Text("+ Custom item") }
+            OutlinedTextField(
+                value = query,
+                onValueChange = { query = it },
+                label = { Text("Add product (naam likho)") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+        items(suggestions) { p ->
+            SuggestionRow("${p.name}  -  ${money(p.price)}") {
+                state.addToCart(p.name, p.price)
+                query = ""
+            }
+        }
+        if (q.isNotEmpty()) {
+            item {
+                SuggestionRow("+ \"$q\" ko custom item banao") {
+                    customName = q
+                    showCustom = true
+                }
+            }
         }
         if (state.cart.isEmpty()) {
             item {
-                Text("Cart khali hai. Product ya custom item jodo.")
+                Text("Cart khali hai. Upar product ka naam likho.")
             }
         }
         itemsIndexed(state.cart) { index, item ->
@@ -256,22 +324,28 @@ fun NewBillScreen(state: AppState, onSaved: () -> Unit) {
                 )
             }
             Button(
-                onClick = { if (state.saveBill() != null) onSaved() },
+                onClick = {
+                    if (state.saveBill() != null) {
+                        query = ""
+                        onSaved()
+                    }
+                },
                 enabled = state.cart.isNotEmpty(),
                 modifier = Modifier.fillMaxWidth()
-            ) { Text("Save Bill") }
+            ) { Text(if (isEditing) "Update Bill" else "Save Bill") }
         }
     }
 
     if (showCustom) {
-        TwoFieldDialog(
+        FormDialog(
             title = "Custom item",
-            firstLabel = "Item name",
-            secondLabel = "Price",
-            secondNumeric = true,
+            specs = listOf(FieldSpec("Item name"), FieldSpec("Price", numeric = true)),
+            initial = listOf(customName, ""),
+            confirmText = "Add",
             onDismiss = { showCustom = false },
-            onConfirm = { name, price ->
-                state.addToCart(name, price.toDoubleOrNull() ?: 0.0)
+            onConfirm = { v ->
+                state.addToCart(v[0], v[1].toDoubleOrNull() ?: 0.0)
+                query = ""
                 showCustom = false
             }
         )
@@ -279,7 +353,7 @@ fun NewBillScreen(state: AppState, onSaved: () -> Unit) {
 }
 
 @Composable
-fun BillsScreen(state: AppState) {
+fun BillsScreen(state: AppState, onEdit: () -> Unit) {
     val context = LocalContext.current
     if (state.bills.isEmpty()) {
         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -311,6 +385,12 @@ fun BillsScreen(state: AppState) {
                         )
                     }
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                        IconButton(onClick = {
+                            state.startEdit(bill)
+                            onEdit()
+                        }) {
+                            Icon(Icons.Default.Edit, contentDescription = "Edit")
+                        }
                         IconButton(onClick = { shareBill(context, bill) }) {
                             Icon(Icons.Default.Share, contentDescription = "Share")
                         }
@@ -324,12 +404,20 @@ fun BillsScreen(state: AppState) {
     }
 }
 
+private val productSpecs = listOf(
+    FieldSpec("Product name"),
+    FieldSpec("Purchase price", numeric = true, optional = true),
+    FieldSpec("Selling price", numeric = true),
+    FieldSpec("Purchased from", optional = true)
+)
+
 @Composable
 fun ProductsScreen(state: AppState) {
-    var show by remember { mutableStateOf(false) }
+    var showAdd by remember { mutableStateOf(false) }
+    var editing by remember { mutableStateOf<Product?>(null) }
     Column(modifier = Modifier.fillMaxSize()) {
         Button(
-            onClick = { show = true },
+            onClick = { showAdd = true },
             modifier = Modifier.fillMaxWidth().padding(16.dp)
         ) { Text("+ Add product") }
         if (state.products.isEmpty()) {
@@ -347,7 +435,16 @@ fun ProductsScreen(state: AppState) {
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(p.name, style = MaterialTheme.typography.titleMedium)
-                            Text(money(p.price))
+                            Text("Buy ${money(p.purchasePrice)}  |  Sell ${money(p.price)}")
+                            if (p.purchasedFrom.isNotBlank()) {
+                                Text(
+                                    "From: ${p.purchasedFrom}",
+                                    style = MaterialTheme.typography.bodySmall
+                                )
+                            }
+                        }
+                        IconButton(onClick = { editing = p }) {
+                            Icon(Icons.Default.Edit, contentDescription = "Edit")
                         }
                         IconButton(onClick = { state.removeProduct(p) }) {
                             Icon(Icons.Default.Delete, contentDescription = "Delete")
@@ -357,27 +454,53 @@ fun ProductsScreen(state: AppState) {
             }
         }
     }
-    if (show) {
-        TwoFieldDialog(
+    if (showAdd) {
+        FormDialog(
             title = "New product",
-            firstLabel = "Product name",
-            secondLabel = "Price",
-            secondNumeric = true,
-            onDismiss = { show = false },
-            onConfirm = { name, price ->
-                state.addProduct(name, price.toDoubleOrNull() ?: 0.0)
-                show = false
+            specs = productSpecs,
+            initial = listOf("", "", "", ""),
+            confirmText = "Add",
+            onDismiss = { showAdd = false },
+            onConfirm = { v ->
+                state.addProduct(v[0], v[1].toDoubleOrNull() ?: 0.0, v[2].toDoubleOrNull() ?: 0.0, v[3])
+                showAdd = false
+            }
+        )
+    }
+    editing?.let { p ->
+        FormDialog(
+            title = "Edit product",
+            specs = productSpecs,
+            initial = listOf(p.name, plain(p.purchasePrice), plain(p.price), p.purchasedFrom),
+            confirmText = "Save",
+            onDismiss = { editing = null },
+            onConfirm = { v ->
+                state.updateProduct(
+                    p.copy(
+                        name = v[0],
+                        purchasePrice = v[1].toDoubleOrNull() ?: 0.0,
+                        price = v[2].toDoubleOrNull() ?: 0.0,
+                        purchasedFrom = v[3]
+                    )
+                )
+                editing = null
             }
         )
     }
 }
 
+private val customerSpecs = listOf(
+    FieldSpec("Customer name"),
+    FieldSpec("Phone (optional)", optional = true, phone = true)
+)
+
 @Composable
 fun CustomersScreen(state: AppState) {
-    var show by remember { mutableStateOf(false) }
+    var showAdd by remember { mutableStateOf(false) }
+    var editing by remember { mutableStateOf<Customer?>(null) }
     Column(modifier = Modifier.fillMaxSize()) {
         Button(
-            onClick = { show = true },
+            onClick = { showAdd = true },
             modifier = Modifier.fillMaxWidth().padding(16.dp)
         ) { Text("+ Add customer") }
         if (state.customers.isEmpty()) {
@@ -397,6 +520,9 @@ fun CustomersScreen(state: AppState) {
                             Text(c.name, style = MaterialTheme.typography.titleMedium)
                             if (c.phone.isNotBlank()) Text(c.phone)
                         }
+                        IconButton(onClick = { editing = c }) {
+                            Icon(Icons.Default.Edit, contentDescription = "Edit")
+                        }
                         IconButton(onClick = { state.removeCustomer(c) }) {
                             Icon(Icons.Default.Delete, contentDescription = "Delete")
                         }
@@ -405,16 +531,29 @@ fun CustomersScreen(state: AppState) {
             }
         }
     }
-    if (show) {
-        TwoFieldDialog(
+    if (showAdd) {
+        FormDialog(
             title = "New customer",
-            firstLabel = "Customer name",
-            secondLabel = "Phone (optional)",
-            secondNumeric = false,
-            onDismiss = { show = false },
-            onConfirm = { name, phone ->
-                state.addCustomer(name, phone)
-                show = false
+            specs = customerSpecs,
+            initial = listOf("", ""),
+            confirmText = "Add",
+            onDismiss = { showAdd = false },
+            onConfirm = { v ->
+                state.addCustomer(v[0], v[1])
+                showAdd = false
+            }
+        )
+    }
+    editing?.let { c ->
+        FormDialog(
+            title = "Edit customer",
+            specs = customerSpecs,
+            initial = listOf(c.name, c.phone),
+            confirmText = "Save",
+            onDismiss = { editing = null },
+            onConfirm = { v ->
+                state.updateCustomer(c.copy(name = v[0], phone = v[1]))
+                editing = null
             }
         )
     }
