@@ -13,3 +13,8 @@ Offline billing app for Android (Kotlin + Jetpack Compose).
 1. Code push hote hi GitHub Actions apne aap APK build karta hai (2-5 minute).
 2. Repo ke **Releases** section me `app-debug.apk` milegi (ya Actions run ke **Artifacts** me).
 3. Phone me APK download karke install karo (Install from unknown sources allow karna padega).
+
+## Backup aur Excel
+- **Backup tab** me: Backup (.json) banao / restore karo.
+- Products aur Customers ka Excel (.xlsx) import/export, aur sample Excel download.
+- Sample files `samples/` folder me bhi hain.

@@ -25,6 +25,7 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.ShoppingCart
 import androidx.compose.material3.AlertDialog
@@ -93,7 +94,8 @@ fun BillUpApp(state: AppState) {
         "New Bill" to Icons.Default.Add,
         "Bills" to Icons.Default.Menu,
         "Products" to Icons.Default.ShoppingCart,
-        "Customers" to Icons.Default.Person
+        "Customers" to Icons.Default.Person,
+        "Backup" to Icons.Default.Settings
     )
     Scaffold(
         topBar = { TopAppBar(title = { Text("BillUp") }) },
@@ -115,7 +117,8 @@ fun BillUpApp(state: AppState) {
                 0 -> NewBillScreen(state, onSaved = { tab = 1 })
                 1 -> BillsScreen(state, onEdit = { tab = 0 })
                 2 -> ProductsScreen(state)
-                else -> CustomersScreen(state)
+                3 -> CustomersScreen(state)
+                else -> DataScreen(state)
             }
         }
     }
