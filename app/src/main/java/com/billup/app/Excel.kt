@@ -107,7 +107,7 @@ object Xlsx {
             "xl/worksheets/sheet1.xml"
         } else {
             files.keys.filter { it.startsWith("xl/worksheets/") && it.endsWith(".xml") }.minOrNull()
-                ?: throw IllegalArgumentException("Ye .xlsx file nahi lag rahi")
+                ?: throw IllegalArgumentException("This does not look like an .xlsx file")
         }
         val shared = files["xl/sharedStrings.xml"]?.let { parseShared(it) } ?: emptyList()
         return parseSheet(files.getValue(sheetName), shared)
@@ -208,7 +208,6 @@ object Xlsx {
 // ---- Row builders for export / sample files ----
 
 val PRODUCT_HEADER = listOf("Name", "Purchase Price", "Selling Price", "Purchased From")
-val CUSTOMER_HEADER = listOf("Name", "Phone")
 
 fun exportRows(state: AppState, kind: String): Pair<String, List<List<Any?>>> =
     when (kind) {
@@ -220,21 +219,14 @@ fun exportRows(state: AppState, kind: String): Pair<String, List<List<Any?>>> =
             listOf("Notebook", 25, 40, "Stationery Hub"),
             listOf("Plastic Bucket", 120, 180, "Plastic Mart")
         )
-        "customers" -> "Customers" to (listOf<List<Any?>>(CUSTOMER_HEADER) +
-            state.customers.map { listOf<Any?>(it.name, it.phone) })
-        "customers_sample" -> "Customers" to listOf<List<Any?>>(
-            CUSTOMER_HEADER,
-            listOf("Ramesh Kumar", "9876543210"),
-            listOf("Sita Devi", "9123456780")
-        )
         else -> {
             val rows = ArrayList<List<Any?>>()
-            rows.add(listOf("Bill No", "Date", "Customer", "Item", "Qty", "Rate", "Amount", "Bill Total"))
+            rows.add(listOf("Bill No", "Date", "Item", "Qty", "Rate", "Amount", "Bill Total"))
             state.bills.forEach { b ->
                 b.items.forEachIndexed { i, item ->
                     rows.add(
                         listOf(
-                            b.number, formatDate(b.date), b.customer, item.name,
+                            b.number, formatDate(b.date), item.name,
                             item.qty, item.price, item.amount, if (i == 0) b.total else null
                         )
                     )

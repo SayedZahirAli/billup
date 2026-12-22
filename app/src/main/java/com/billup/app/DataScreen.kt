@@ -55,7 +55,6 @@ fun DataScreen(state: AppState) {
     var message by remember { mutableStateOf("") }
     var pendingRestore by remember { mutableStateOf<String?>(null) }
     var exportKind by remember { mutableStateOf("") }
-    var importKind by remember { mutableStateOf("") }
 
     val backupLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("application/json")
@@ -65,9 +64,9 @@ fun DataScreen(state: AppState) {
                 context.contentResolver.openOutputStream(uri, "wt")?.use {
                     it.write(state.exportJson().toByteArray(Charsets.UTF_8))
                 }
-                "Backup save ho gaya. File ko Drive/WhatsApp me bhi rakh lo."
+                "Backup saved. Keep a copy on Drive or WhatsApp too."
             } catch (e: Exception) {
-                "Backup nahi ho paya: ${e.message}"
+                "Backup failed: ${e.message}"
             }
         }
     }
@@ -80,9 +79,9 @@ fun DataScreen(state: AppState) {
                 val text = context.contentResolver.openInputStream(uri)?.use {
                     String(it.readBytes(), Charsets.UTF_8)
                 }
-                if (text.isNullOrBlank()) message = "File khali hai." else pendingRestore = text
+                if (text.isNullOrBlank()) message = "The file is empty." else pendingRestore = text
             } catch (e: Exception) {
-                message = "File nahi khul payi: ${e.message}"
+                message = "Could not open the file: ${e.message}"
             }
         }
     }
@@ -96,9 +95,9 @@ fun DataScreen(state: AppState) {
                 context.contentResolver.openOutputStream(uri, "wt")?.use {
                     Xlsx.write(it, result.first, result.second)
                 }
-                "Excel file save ho gayi."
+                "Excel file saved."
             } catch (e: Exception) {
-                "Export nahi ho paya: ${e.message}"
+                "Export failed: ${e.message}"
             }
         }
     }
@@ -110,10 +109,9 @@ fun DataScreen(state: AppState) {
             message = try {
                 val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
                     ?: ByteArray(0)
-                val rows = Xlsx.read(bytes)
-                if (importKind == "products") state.importProducts(rows) else state.importCustomers(rows)
+                state.importProducts(Xlsx.read(bytes))
             } catch (e: Exception) {
-                "Import nahi ho paya. Sahi .xlsx file chuno. (${e.message})"
+                "Import failed. Please choose a valid .xlsx file. (${e.message})"
             }
         }
     }
@@ -135,54 +133,35 @@ fun DataScreen(state: AppState) {
 
         Section(
             "Backup / Restore",
-            "Abhi: ${state.products.size} products, ${state.customers.size} customers, ${state.bills.size} bills. " +
-                "Data sirf is phone me hai, isliye backup regular lo."
+            "Right now: ${state.products.size} products, ${state.bills.size} bills. " +
+                "Your data is stored only on this phone, so take a backup regularly."
         ) {
-            ActionButton("Backup banao (.json)") {
+            ActionButton("Create backup (.json)") {
                 backupLauncher.launch("BillUp-backup-$day.json")
             }
-            ActionButton("Backup se restore karo") {
+            ActionButton("Restore from backup") {
                 restoreLauncher.launch(arrayOf("*/*"))
             }
         }
 
         Section(
             "Products (Excel)",
-            "Columns: Name, Purchase Price, Selling Price, Purchased From. Same naam wala product update hota hai."
+            "Columns: Name, Purchase Price, Selling Price, Purchased From. A product with the same name is updated."
         ) {
             ActionButton("Export products") {
                 exportKind = "products"
                 exportLauncher.launch("BillUp-products.xlsx")
             }
             ActionButton("Import products") {
-                importKind = "products"
                 importLauncher.launch(arrayOf("*/*"))
             }
-            ActionButton("Sample Excel download") {
+            ActionButton("Download sample Excel") {
                 exportKind = "products_sample"
                 exportLauncher.launch("BillUp-products-sample.xlsx")
             }
         }
 
-        Section(
-            "Customers (Excel)",
-            "Columns: Name, Phone. Same naam wala customer update hota hai."
-        ) {
-            ActionButton("Export customers") {
-                exportKind = "customers"
-                exportLauncher.launch("BillUp-customers.xlsx")
-            }
-            ActionButton("Import customers") {
-                importKind = "customers"
-                importLauncher.launch(arrayOf("*/*"))
-            }
-            ActionButton("Sample Excel download") {
-                exportKind = "customers_sample"
-                exportLauncher.launch("BillUp-customers-sample.xlsx")
-            }
-        }
-
-        Section("Bills (Excel)", "Saare bills ek Excel file me (sirf export).") {
+        Section("Bills (Excel)", "All bills in one Excel file (export only).") {
             ActionButton("Export bills") {
                 exportKind = "bills"
                 exportLauncher.launch("BillUp-bills.xlsx")
@@ -193,16 +172,15 @@ fun DataScreen(state: AppState) {
     pendingRestore?.let { text ->
         AlertDialog(
             onDismissRequest = { pendingRestore = null },
-            title = { Text("Restore karein?") },
-            text = { Text("Abhi ka saara data (products, customers, bills) is backup se replace ho jayega.") },
+            title = { Text("Restore backup?") },
+            text = { Text("All current products and bills will be replaced with the data from this backup.") },
             confirmButton = {
                 TextButton(onClick = {
                     val ok = state.importJson(text)
                     message = if (ok) {
-                        "Restore ho gaya: ${state.products.size} products, " +
-                            "${state.customers.size} customers, ${state.bills.size} bills."
+                        "Restored: ${state.products.size} products, ${state.bills.size} bills."
                     } else {
-                        "Ye sahi BillUp backup file nahi hai. Data change nahi hua."
+                        "This is not a valid BillUp backup file. Nothing was changed."
                     }
                     pendingRestore = null
                 }) { Text("Restore") }
