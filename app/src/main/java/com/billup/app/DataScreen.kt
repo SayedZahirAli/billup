@@ -64,6 +64,7 @@ fun DataScreen(state: AppState) {
                 context.contentResolver.openOutputStream(uri, "wt")?.use {
                     it.write(state.exportJson().toByteArray(Charsets.UTF_8))
                 }
+                state.markBackup()
                 "Backup saved. Keep a copy on Drive or WhatsApp too."
             } catch (e: Exception) {
                 "Backup failed: ${e.message}"
@@ -82,6 +83,21 @@ fun DataScreen(state: AppState) {
                 if (text.isNullOrBlank()) message = "The file is empty." else pendingRestore = text
             } catch (e: Exception) {
                 message = "Could not open the file: ${e.message}"
+            }
+        }
+    }
+
+    val mergeLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri: Uri? ->
+        if (uri != null) {
+            message = try {
+                val text = context.contentResolver.openInputStream(uri)?.use {
+                    String(it.readBytes(), Charsets.UTF_8)
+                }
+                if (text.isNullOrBlank()) "The file is empty." else state.mergeJson(text)
+            } catch (e: Exception) {
+                "Could not open the file: ${e.message}"
             }
         }
     }
@@ -134,15 +150,46 @@ fun DataScreen(state: AppState) {
         Section(
             "Backup / Restore",
             "Right now: ${state.products.size} products, ${state.bills.size} bills. " +
-                "Your data is stored only on this phone, so take a backup regularly."
+                "Last backup: ${if (state.lastBackupMs == 0L) "never" else formatDate(state.lastBackupMs)}. " +
+                "Your data is stored only on this phone, so back up regularly."
         ) {
             ActionButton("Create backup (.json)") {
                 backupLauncher.launch("BillUp-backup-$day.json")
             }
-            ActionButton("Restore from backup") {
+            ActionButton("Backup and share (WhatsApp, Drive...)") {
+                message = try {
+                    BackupTools.share(context, state.exportJson(), day)
+                    state.markBackup()
+                    "Backup file is ready. Choose where to send it."
+                } catch (e: Exception) {
+                    "Could not share the backup: ${e.message}"
+                }
+            }
+            ActionButton("Restore from backup (replaces all data)") {
                 restoreLauncher.launch(arrayOf("*/*"))
             }
         }
+
+        Section(
+            "Use data from another phone",
+            "Create a backup on the other phone, send the file here, then merge it. " +
+                "Nothing is deleted: new products and bills are added, and clashing bill numbers are renumbered."
+        ) {
+            ActionButton("Merge backup (keeps current data)") {
+                mergeLauncher.launch(arrayOf("*/*"))
+            }
+        }
+
+        Section(
+            "Automatic daily copy",
+            if (android.os.Build.VERSION.SDK_INT >= 29) {
+                "A copy is saved once a day in the Downloads/BillUp folder when you open the app (last 7 are kept). " +
+                    "Last automatic copy: ${if (state.lastAutoMs == 0L) "none yet" else formatDate(state.lastAutoMs)}. " +
+                    "It is not a replacement for sending a backup to Drive or WhatsApp."
+            } else {
+                "Not available on this Android version. Please use Create backup or Backup and share."
+            }
+        ) {}
 
         Section(
             "Products (Excel)",

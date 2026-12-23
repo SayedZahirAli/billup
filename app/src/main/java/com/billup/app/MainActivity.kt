@@ -12,6 +12,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val state = AppState(applicationContext)
+        BackupTools.autoBackupIfDue(applicationContext, state)
         setContent {
             MaterialTheme {
                 Surface(modifier = Modifier.fillMaxSize()) {

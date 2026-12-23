@@ -116,7 +116,7 @@ fun BillUpApp(state: AppState) {
     ) { padding ->
         Box(modifier = Modifier.padding(padding).fillMaxSize()) {
             when (tab) {
-                0 -> NewBillScreen(state, onSaved = { tab = 1 })
+                0 -> NewBillScreen(state, onSaved = { tab = 1 }, onGoBackup = { tab = 3 })
                 1 -> BillsScreen(state, onEdit = { tab = 0 })
                 2 -> ProductsScreen(state)
                 else -> DataScreen(state)
@@ -247,7 +247,7 @@ private fun CartRow(
 }
 
 @Composable
-fun NewBillScreen(state: AppState, onSaved: () -> Unit) {
+fun NewBillScreen(state: AppState, onSaved: () -> Unit, onGoBackup: () -> Unit) {
     var showCustom by remember { mutableStateOf(false) }
     var customName by remember { mutableStateOf("") }
     var query by remember { mutableStateOf("") }
@@ -259,6 +259,8 @@ fun NewBillScreen(state: AppState, onSaved: () -> Unit) {
         else state.products.filter { it.name.contains(q, ignoreCase = true) }.take(6)
     val editingNumber = state.bills.firstOrNull { it.id == state.editingBillId }?.number
     val isEditing = state.editingBillId != null
+    val daysSince = ((System.currentTimeMillis() - state.lastBackupMs) / 86_400_000L).toInt()
+    val needsBackup = state.hasData && (state.lastBackupMs == 0L || daysSince >= 3)
 
     LaunchedEffect(focusName) {
         if (focusName != null) {
@@ -272,6 +274,23 @@ fun NewBillScreen(state: AppState, onSaved: () -> Unit) {
         verticalArrangement = Arrangement.spacedBy(8.dp),
         contentPadding = PaddingValues(vertical = 12.dp)
     ) {
+        if (needsBackup) {
+            item {
+                Card(modifier = Modifier.fillMaxWidth()) {
+                    Row(
+                        modifier = Modifier.padding(start = 12.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            if (state.lastBackupMs == 0L) "No backup yet. Back up to keep your data safe."
+                            else "Last backup was $daysSince days ago.",
+                            modifier = Modifier.weight(1f)
+                        )
+                        TextButton(onClick = onGoBackup) { Text("Back up") }
+                    }
+                }
+            }
+        }
         if (isEditing) {
             item {
                 Card(modifier = Modifier.fillMaxWidth()) {

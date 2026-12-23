@@ -15,3 +15,10 @@ https://github.com/SayedZahirAli/billup/releases/latest
 (Allow "Install unknown apps" on the phone.)
 
 Sample Excel file: `samples/BillUp-products-sample.xlsx`
+
+## Backup and sync between phones
+- **Backup and share** sends the backup file to WhatsApp / Drive / email.
+- **Merge backup** adds products and bills from another phone's backup without deleting anything (clashing bill numbers are renumbered).
+- **Restore** replaces everything with a backup.
+- A copy is saved automatically once a day in `Downloads/BillUp` (Android 10+, last 7 kept).
+- The New Bill screen reminds you if there is no recent backup.

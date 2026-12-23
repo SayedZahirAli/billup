@@ -37,6 +37,20 @@ class AppState(context: Context) {
     val bills = mutableStateListOf<Bill>()
     val cart = mutableStateListOf<BillItem>()
     var editingBillId by mutableStateOf<Long?>(null)
+    var lastBackupMs by mutableStateOf(prefs.getLong("last_backup", 0L))
+    var lastAutoMs by mutableStateOf(prefs.getLong("last_auto", 0L))
+
+    val hasData: Boolean get() = products.isNotEmpty() || bills.isNotEmpty()
+
+    fun markBackup() {
+        lastBackupMs = System.currentTimeMillis()
+        prefs.edit().putLong("last_backup", lastBackupMs).apply()
+    }
+
+    fun markAuto(ms: Long) {
+        lastAutoMs = ms
+        prefs.edit().putLong("last_auto", ms).apply()
+    }
 
     private var lastId = 0L
 
@@ -156,6 +170,63 @@ class AppState(context: Context) {
         } catch (e: Exception) {
             false
         }
+    }
+
+    /**
+     * Adds products and bills from a backup to the current data without deleting anything.
+     * Products are matched by name (existing ones are kept as they are). Bills already present
+     * (same id) are skipped; bills whose number clashes get the next free number.
+     */
+    fun mergeJson(text: String): String {
+        val inProducts: List<Product>
+        val inBills: List<Bill>
+        try {
+            val o = JSONObject(text)
+            inProducts = parseProducts(o.getJSONArray("products"))
+            inBills = parseBills(o.getJSONArray("bills"))
+        } catch (e: Exception) {
+            return "This is not a valid BillUp backup file. Nothing was changed."
+        }
+
+        var pAdded = 0
+        var pKept = 0
+        for (p in inProducts) {
+            if (products.any { it.name.equals(p.name, ignoreCase = true) }) {
+                pKept++
+            } else {
+                products.add(p.copy(id = nextId()))
+                pAdded++
+            }
+        }
+
+        var bAdded = 0
+        var bDup = 0
+        var renumbered = 0
+        val ids = bills.map { it.id }.toMutableSet()
+        val numbers = bills.map { it.number }.toMutableSet()
+        val added = ArrayList<Bill>()
+        for (b in inBills.sortedBy { it.date }) {
+            if (b.id in ids) {
+                bDup++
+                continue
+            }
+            var no = b.number
+            if (no in numbers) {
+                no = (numbers.maxOrNull() ?: 0) + 1
+                renumbered++
+            }
+            numbers.add(no)
+            ids.add(b.id)
+            added.add(b.copy(number = no))
+            bAdded++
+        }
+        bills.addAll(added)
+        val sorted = bills.sortedByDescending { it.date }
+        bills.clear()
+        bills.addAll(sorted)
+        save()
+        return "Merged: $pAdded products added ($pKept already existed and were kept as they are). " +
+            "$bAdded bills added ($renumbered renumbered), $bDup already present."
     }
 
     // ---- Excel import ----
