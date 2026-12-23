@@ -458,11 +458,23 @@ private val productSpecs = listOf(
 fun ProductsScreen(state: AppState) {
     var showAdd by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf<Product?>(null) }
+    var bulkMessage by remember { mutableStateOf("") }
     Column(modifier = Modifier.fillMaxSize()) {
-        Button(
-            onClick = { showAdd = true },
-            modifier = Modifier.fillMaxWidth().padding(16.dp)
-        ) { Text("+ Add product") }
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Button(
+                onClick = { showAdd = true },
+                modifier = Modifier.fillMaxWidth()
+            ) { Text("+ Add product") }
+            BulkUploadBar(state) { bulkMessage = it }
+            if (bulkMessage.isNotEmpty()) {
+                Card(modifier = Modifier.fillMaxWidth()) {
+                    Text(bulkMessage, modifier = Modifier.padding(12.dp))
+                }
+            }
+        }
         if (state.products.isEmpty()) {
             Text("No products yet.", modifier = Modifier.padding(horizontal = 16.dp))
         }

@@ -5,12 +5,14 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -47,6 +49,69 @@ private fun Section(title: String, hint: String, content: @Composable () -> Unit
 @Composable
 private fun ActionButton(text: String, onClick: () -> Unit) {
     OutlinedButton(onClick = onClick, modifier = Modifier.fillMaxWidth()) { Text(text) }
+}
+
+/** Bulk upload / sample / export buttons for products, used on the Products and Backup screens. */
+@Composable
+fun BulkUploadBar(state: AppState, onMessage: (String) -> Unit) {
+    val context = LocalContext.current
+    var exportKind by remember { mutableStateOf("products") }
+
+    val importLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri: Uri? ->
+        if (uri != null) {
+            onMessage(
+                try {
+                    val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                        ?: ByteArray(0)
+                    state.importProducts(readTable(bytes))
+                } catch (e: Exception) {
+                    "Upload failed. Please choose an .xlsx or .csv file. (${e.message})"
+                }
+            )
+        }
+    }
+    val exportLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument(XLSX_MIME)
+    ) { uri: Uri? ->
+        if (uri != null) {
+            onMessage(
+                try {
+                    val result = exportRows(state, exportKind)
+                    context.contentResolver.openOutputStream(uri, "wt")?.use {
+                        Xlsx.write(it, result.first, result.second)
+                    }
+                    "Excel file saved."
+                } catch (e: Exception) {
+                    "Export failed: ${e.message}"
+                }
+            )
+        }
+    }
+
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Button(
+            onClick = { importLauncher.launch(arrayOf("*/*")) },
+            modifier = Modifier.fillMaxWidth()
+        ) { Text("Bulk upload products (Excel / CSV)") }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(
+                onClick = {
+                    exportKind = "products_sample"
+                    exportLauncher.launch("BillUp-products-sample.xlsx")
+                },
+                modifier = Modifier.weight(1f)
+            ) { Text("Sample file") }
+            OutlinedButton(
+                onClick = {
+                    exportKind = "products"
+                    exportLauncher.launch("BillUp-products.xlsx")
+                },
+                modifier = Modifier.weight(1f)
+            ) { Text("Export products") }
+        }
+    }
 }
 
 @Composable
@@ -118,20 +183,6 @@ fun DataScreen(state: AppState) {
         }
     }
 
-    val importLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.OpenDocument()
-    ) { uri: Uri? ->
-        if (uri != null) {
-            message = try {
-                val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
-                    ?: ByteArray(0)
-                state.importProducts(Xlsx.read(bytes))
-            } catch (e: Exception) {
-                "Import failed. Please choose a valid .xlsx file. (${e.message})"
-            }
-        }
-    }
-
     val day = SimpleDateFormat("yyyyMMdd", Locale.US).format(Date())
 
     Column(
@@ -192,20 +243,10 @@ fun DataScreen(state: AppState) {
         ) {}
 
         Section(
-            "Products (Excel)",
+            "Products (Excel / CSV)",
             "Columns: Name, Purchase Price, Selling Price, Purchased From. A product with the same name is updated."
         ) {
-            ActionButton("Export products") {
-                exportKind = "products"
-                exportLauncher.launch("BillUp-products.xlsx")
-            }
-            ActionButton("Import products") {
-                importLauncher.launch(arrayOf("*/*"))
-            }
-            ActionButton("Download sample Excel") {
-                exportKind = "products_sample"
-                exportLauncher.launch("BillUp-products-sample.xlsx")
-            }
+            BulkUploadBar(state) { message = it }
         }
 
         Section("Bills (Excel)", "All bills in one Excel file (export only).") {

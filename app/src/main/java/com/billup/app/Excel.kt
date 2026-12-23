@@ -235,3 +235,60 @@ fun exportRows(state: AppState, kind: String): Pair<String, List<List<Any?>>> =
             "Bills" to rows
         }
     }
+
+// ---- Reading an uploaded table: .xlsx or .csv ----
+
+fun readTable(bytes: ByteArray): List<List<String>> {
+    if (bytes.size >= 2 && bytes[0] == 'P'.code.toByte() && bytes[1] == 'K'.code.toByte()) {
+        return Xlsx.read(bytes)
+    }
+    if (bytes.size >= 4 && bytes[0] == 0xD0.toByte() && bytes[1] == 0xCF.toByte()) {
+        throw IllegalArgumentException(
+            "This is an old .xls file. Open it in Excel, use Save As .xlsx (or CSV), and upload again"
+        )
+    }
+    return parseCsv(String(bytes, Charsets.UTF_8).removePrefix("\uFEFF"))
+}
+
+fun parseCsv(text: String): List<List<String>> {
+    val firstLine = text.lineSequence().firstOrNull() ?: ""
+    val delim = listOf(',', ';', '\t').maxByOrNull { d -> firstLine.count { it == d } } ?: ','
+    val rows = ArrayList<List<String>>()
+    var row = ArrayList<String>()
+    val cur = StringBuilder()
+    var inQuotes = false
+    var i = 0
+    while (i < text.length) {
+        val c = text[i]
+        if (inQuotes) {
+            if (c == '"') {
+                if (i + 1 < text.length && text[i + 1] == '"') {
+                    cur.append('"')
+                    i++
+                } else {
+                    inQuotes = false
+                }
+            } else {
+                cur.append(c)
+            }
+        } else if (c == '"') {
+            inQuotes = true
+        } else if (c == delim) {
+            row.add(cur.toString())
+            cur.clear()
+        } else if (c == '\n') {
+            row.add(cur.toString())
+            cur.clear()
+            rows.add(row)
+            row = ArrayList()
+        } else if (c != '\r') {
+            cur.append(c)
+        }
+        i++
+    }
+    if (cur.isNotEmpty() || row.isNotEmpty()) {
+        row.add(cur.toString())
+        rows.add(row)
+    }
+    return rows
+}

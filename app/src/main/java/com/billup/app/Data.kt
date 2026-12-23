@@ -247,13 +247,18 @@ class AppState(context: Context) {
 
         var added = 0
         var updated = 0
-        var skipped = 0
-        for (row in rows.drop(if (hasHeader) 1 else 0)) {
+        val skippedInfo = ArrayList<String>()
+        for (idx in (if (hasHeader) 1 else 0) until rows.size) {
+            val row = rows[idx]
             if (row.all { it.isBlank() }) continue
             val name = cell(row, nameI)
             val sell = cell(row, sellI).toDoubleOrNull()
-            if (name.isEmpty() || sell == null) {
-                skipped++
+            if (name.isEmpty()) {
+                skippedInfo.add("row ${idx + 1} (no name)")
+                continue
+            }
+            if (sell == null) {
+                skippedInfo.add("row ${idx + 1} (selling price is missing or not a number)")
                 continue
             }
             val buy = cell(row, buyI).toDoubleOrNull() ?: 0.0
@@ -270,7 +275,12 @@ class AppState(context: Context) {
             }
         }
         save()
-        return "Import done: $added added, $updated updated, $skipped skipped."
+        var msg = "Import done: $added added, $updated updated, ${skippedInfo.size} skipped."
+        if (skippedInfo.isNotEmpty()) {
+            msg += " Skipped: " + skippedInfo.take(5).joinToString("; ") +
+                (if (skippedInfo.size > 5) "; ..." else "") + "."
+        }
+        return msg
     }
 
     // ---- Storage (SharedPreferences + JSON) ----
