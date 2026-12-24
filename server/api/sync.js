@@ -26,6 +26,14 @@ function keyMatches(given, expected) {
 
 export default async function handler(req, res) {
   try {
+    if (req.method === 'GET') {
+      res.status(200).json({
+        ok: true,
+        syncKeySet: !!process.env.SYNC_KEY && process.env.SYNC_KEY.length >= 12,
+        databaseSet: !!process.env.DATABASE_URL
+      });
+      return;
+    }
     if (req.method !== 'POST') throw new HttpError(405, 'Use POST');
     const expected = process.env.SYNC_KEY;
     if (!expected || expected.length < 12) {
