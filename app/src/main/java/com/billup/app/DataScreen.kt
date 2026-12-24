@@ -16,13 +16,17 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
@@ -120,6 +124,9 @@ fun DataScreen(state: AppState) {
     var message by remember { mutableStateOf("") }
     var pendingRestore by remember { mutableStateOf<String?>(null) }
     var exportKind by remember { mutableStateOf("") }
+    val scope = rememberCoroutineScope()
+    var urlText by remember { mutableStateOf(state.syncUrl) }
+    var keyText by remember { mutableStateOf(state.syncKey) }
 
     val backupLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("application/json")
@@ -195,6 +202,43 @@ fun DataScreen(state: AppState) {
         if (message.isNotEmpty()) {
             Card(modifier = Modifier.fillMaxWidth()) {
                 Text(message, modifier = Modifier.padding(12.dp))
+            }
+        }
+
+        Section(
+            "Sync between phones",
+            "Enter the same server address and sync key on every phone. Data is then shared automatically " +
+                "and bill numbers form one series. Bills made without internet show \"number pending\" until the next sync."
+        ) {
+            OutlinedTextField(
+                value = urlText, onValueChange = { urlText = it },
+                label = { Text("Server address (e.g. my-shop.vercel.app)") },
+                singleLine = true, modifier = Modifier.fillMaxWidth()
+            )
+            OutlinedTextField(
+                value = keyText, onValueChange = { keyText = it },
+                label = { Text("Sync key") }, singleLine = true,
+                visualTransformation = PasswordVisualTransformation(),
+                modifier = Modifier.fillMaxWidth()
+            )
+            ActionButton(if (state.syncing) "Syncing..." else "Save and sync now") {
+                state.saveSyncSettings(urlText, keyText)
+                scope.launch { message = state.syncNow() }
+            }
+            if (state.syncStatus.isNotEmpty() || state.lastSyncMs != 0L) {
+                Text(
+                    state.syncStatus +
+                        (if (state.lastSyncMs != 0L) "\nLast successful sync: ${formatDate(state.lastSyncMs)}" else ""),
+                    style = MaterialTheme.typography.bodySmall
+                )
+            }
+            if (state.syncConfigured) {
+                ActionButton("Turn off sync") {
+                    state.saveSyncSettings("", "")
+                    urlText = ""
+                    keyText = ""
+                    message = "Sync is off. Your data stays on this phone."
+                }
             }
         }
 

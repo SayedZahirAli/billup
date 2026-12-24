@@ -71,12 +71,15 @@ fun money(v: Double): String = "\u20B9" + String.format(Locale.US, "%.2f", v)
 
 fun plain(v: Double): String = if (v == v.toLong().toDouble()) v.toLong().toString() else v.toString()
 
+fun billLabel(b: Bill): String =
+    if (b.number > 0) "Bill #${b.number}" else "Bill (number pending)"
+
 fun formatDate(ms: Long): String =
     SimpleDateFormat("dd MMM yyyy, hh:mm a", Locale.getDefault()).format(Date(ms))
 
 fun shareBill(context: Context, bill: Bill) {
     val sb = StringBuilder()
-    sb.append("BillUp - Bill #${bill.number}\n")
+    sb.append("BillUp - ${billLabel(bill)}\n")
     sb.append("Date: ${formatDate(bill.date)}\n\n")
     bill.items.forEach {
         sb.append("${it.name}  ${it.qty} x ${money(it.price)} = ${money(it.amount)}\n")
@@ -99,6 +102,22 @@ fun BillUpApp(state: AppState) {
         "Products" to Icons.Default.ShoppingCart,
         "Backup" to Icons.Default.Settings
     )
+    // Sync: at start, shortly after every change, and once a minute while the app is open.
+    LaunchedEffect(state.syncConfigured) {
+        if (state.syncConfigured) state.syncNow()
+    }
+    LaunchedEffect(state.changeCounter, state.syncConfigured) {
+        if (state.syncConfigured && state.changeCounter > 0) {
+            delay(1500)
+            state.syncNow()
+        }
+    }
+    LaunchedEffect(state.syncConfigured) {
+        while (state.syncConfigured) {
+            delay(60_000)
+            state.syncNow()
+        }
+    }
     Scaffold(
         topBar = { TopAppBar(title = { Text("BillUp") }) },
         bottomBar = {
@@ -257,7 +276,7 @@ fun NewBillScreen(state: AppState, onSaved: () -> Unit, onGoBackup: () -> Unit) 
     val suggestions =
         if (q.isEmpty()) emptyList<Product>()
         else state.products.filter { it.name.contains(q, ignoreCase = true) }.take(6)
-    val editingNumber = state.bills.firstOrNull { it.id == state.editingBillId }?.number
+    val editingBill = state.bills.firstOrNull { it.id == state.editingBillId }
     val isEditing = state.editingBillId != null
     val daysSince = ((System.currentTimeMillis() - state.lastBackupMs) / 86_400_000L).toInt()
     val needsBackup = state.hasData && (state.lastBackupMs == 0L || daysSince >= 3)
@@ -299,7 +318,7 @@ fun NewBillScreen(state: AppState, onSaved: () -> Unit, onGoBackup: () -> Unit) 
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            if (editingNumber != null) "Editing Bill #$editingNumber" else "Editing bill",
+                            if (editingBill != null) "Editing ${billLabel(editingBill)}" else "Editing bill",
                             modifier = Modifier.weight(1f),
                             style = MaterialTheme.typography.titleMedium
                         )
@@ -415,7 +434,7 @@ fun BillsScreen(state: AppState, onEdit: () -> Unit) {
                 Column(modifier = Modifier.padding(12.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(modifier = Modifier.weight(1f)) {
-                            Text("Bill #${bill.number}", style = MaterialTheme.typography.titleMedium)
+                            Text(billLabel(bill), style = MaterialTheme.typography.titleMedium)
                             Text(
                                 "${formatDate(bill.date)} - ${bill.items.size} items",
                                 style = MaterialTheme.typography.bodySmall

@@ -226,7 +226,7 @@ fun exportRows(state: AppState, kind: String): Pair<String, List<List<Any?>>> =
                 b.items.forEachIndexed { i, item ->
                     rows.add(
                         listOf(
-                            b.number, formatDate(b.date), item.name,
+                            if (b.number > 0) b.number else "pending", formatDate(b.date), item.name,
                             item.qty, item.price, item.amount, if (i == 0) b.total else null
                         )
                     )
