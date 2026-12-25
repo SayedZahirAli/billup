@@ -457,6 +457,21 @@ fun NewBillScreen(state: AppState, onSaved: () -> Unit, onGoBackup: () -> Unit) 
 @Composable
 fun BillsScreen(state: AppState, onEdit: () -> Unit) {
     val context = LocalContext.current
+    var billToDelete by remember { mutableStateOf<Bill?>(null) }
+    billToDelete?.let { b ->
+        AlertDialog(
+            onDismissRequest = { billToDelete = null },
+            title = { Text("Delete bill?") },
+            text = { Text("${billLabel(b)} (${money(b.total)}) will be deleted. This cannot be undone.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    state.removeBill(b)
+                    billToDelete = null
+                }) { Text("Delete") }
+            },
+            dismissButton = { TextButton(onClick = { billToDelete = null }) { Text("Cancel") } }
+        )
+    }
     if (state.bills.isEmpty()) {
         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             Text("No bills yet.")
@@ -495,7 +510,7 @@ fun BillsScreen(state: AppState, onEdit: () -> Unit) {
                         IconButton(onClick = { shareBill(context, bill) }) {
                             Icon(Icons.Default.Share, contentDescription = "Share")
                         }
-                        IconButton(onClick = { state.removeBill(bill) }) {
+                        IconButton(onClick = { billToDelete = bill }) {
                             Icon(Icons.Default.Delete, contentDescription = "Delete")
                         }
                     }
@@ -517,6 +532,21 @@ fun ProductsScreen(state: AppState) {
     var showAdd by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf<Product?>(null) }
     var bulkMessage by remember { mutableStateOf("") }
+    var productToDelete by remember { mutableStateOf<Product?>(null) }
+    productToDelete?.let { p ->
+        AlertDialog(
+            onDismissRequest = { productToDelete = null },
+            title = { Text("Delete product?") },
+            text = { Text("\"${p.name}\" will be removed from your products. Old bills are not changed.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    state.removeProduct(p)
+                    productToDelete = null
+                }) { Text("Delete") }
+            },
+            dismissButton = { TextButton(onClick = { productToDelete = null }) { Text("Cancel") } }
+        )
+    }
     Column(modifier = Modifier.fillMaxSize()) {
         Column(
             modifier = Modifier.fillMaxWidth().padding(16.dp),
@@ -559,7 +589,7 @@ fun ProductsScreen(state: AppState) {
                         IconButton(onClick = { editing = p }) {
                             Icon(Icons.Default.Edit, contentDescription = "Edit")
                         }
-                        IconButton(onClick = { state.removeProduct(p) }) {
+                        IconButton(onClick = { productToDelete = p }) {
                             Icon(Icons.Default.Delete, contentDescription = "Delete")
                         }
                     }
