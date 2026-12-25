@@ -2,6 +2,13 @@ package com.billup.app
 
 import android.content.Context
 import android.content.Intent
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -173,11 +180,22 @@ fun BillUpApp(state: AppState) {
         }
     ) { padding ->
         Box(modifier = Modifier.padding(padding).fillMaxSize()) {
-            when (tab) {
-                0 -> NewBillScreen(state, onSaved = { tab = 1 }, onGoBackup = { tab = 3 })
-                1 -> BillsScreen(state, onEdit = { tab = 0 })
-                2 -> ProductsScreen(state)
-                else -> DataScreen(state)
+            AnimatedContent(
+                targetState = tab,
+                transitionSpec = {
+                    // Slide in the direction of the tab that was tapped.
+                    val dir = if (targetState > initialState) 1 else -1
+                    (slideInHorizontally(tween(300)) { full -> full * dir / 4 } + fadeIn(tween(300))) togetherWith
+                        (slideOutHorizontally(tween(300)) { full -> -full * dir / 4 } + fadeOut(tween(150)))
+                },
+                label = "tabs"
+            ) { current ->
+                when (current) {
+                    0 -> NewBillScreen(state, onSaved = { tab = 1 }, onGoBackup = { tab = 3 })
+                    1 -> BillsScreen(state, onEdit = { tab = 0 })
+                    2 -> ProductsScreen(state)
+                    else -> DataScreen(state)
+                }
             }
         }
     }
