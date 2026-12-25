@@ -50,6 +50,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -63,6 +64,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -102,6 +104,43 @@ fun BillUpApp(state: AppState) {
         "Products" to Icons.Default.ShoppingCart,
         "Backup" to Icons.Default.Settings
     )
+    // Look for a new version once when the app opens.
+    val appContext = LocalContext.current
+    val updateScope = rememberCoroutineScope()
+    var offered by remember { mutableStateOf<UpdateInfo?>(null) }
+    var updateNote by remember { mutableStateOf("") }
+    LaunchedEffect(Unit) {
+        try {
+            offered = checkForUpdate(appContext)
+        } catch (e: Exception) {
+        }
+    }
+    offered?.let { u ->
+        AlertDialog(
+            onDismissRequest = { offered = null },
+            title = { Text("New version available") },
+            text = {
+                Text(
+                    if (updateNote.isNotEmpty()) updateNote
+                    else "Build ${u.build} is ready. Your data stays on the phone."
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    updateScope.launch {
+                        updateNote = try {
+                            downloadAndInstall(appContext, u) ?: ""
+                        } catch (e: Exception) {
+                            "Update failed: ${e.message}"
+                        }
+                        if (updateNote.isEmpty()) offered = null
+                    }
+                }) { Text("Update") }
+            },
+            dismissButton = { TextButton(onClick = { offered = null }) { Text("Later") } }
+        )
+    }
+
     // Sync: at start, shortly after every change, and once a minute while the app is open.
     LaunchedEffect(state.syncConfigured) {
         if (state.syncConfigured) state.syncNow()

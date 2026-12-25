@@ -125,6 +125,8 @@ fun DataScreen(state: AppState) {
     var pendingRestore by remember { mutableStateOf<String?>(null) }
     var exportKind by remember { mutableStateOf("") }
     val scope = rememberCoroutineScope()
+    var updateBusy by remember { mutableStateOf(false) }
+    var newUpdate by remember { mutableStateOf<UpdateInfo?>(null) }
     var urlText by remember { mutableStateOf(state.syncUrl) }
     var keyText by remember { mutableStateOf(state.syncKey) }
 
@@ -291,6 +293,39 @@ fun DataScreen(state: AppState) {
             "Columns: Name, Purchase Price, Selling Price, Purchased From. A product with the same name is updated."
         ) {
             BulkUploadBar(state) { message = it }
+        }
+
+        Section(
+            "App updates",
+            "Installed version: build ${installedBuild(context)}. When a new version is published on GitHub, " +
+                "you can install it here. Your data is kept."
+        ) {
+            ActionButton(if (updateBusy) "Please wait..." else "Check for updates") {
+                scope.launch {
+                    updateBusy = true
+                    message = try {
+                        val found = checkForUpdate(context)
+                        newUpdate = found
+                        if (found == null) "You have the latest version." else "New version available: build ${found.build}."
+                    } catch (e: Exception) {
+                        "Could not check for updates: ${e.message}"
+                    }
+                    updateBusy = false
+                }
+            }
+            newUpdate?.let { u ->
+                ActionButton("Download and install build ${u.build}") {
+                    scope.launch {
+                        updateBusy = true
+                        message = try {
+                            downloadAndInstall(context, u) ?: "Download finished. Confirm the installation on the screen."
+                        } catch (e: Exception) {
+                            "Update failed: ${e.message}"
+                        }
+                        updateBusy = false
+                    }
+                }
+            }
         }
 
         Section("Bills (Excel)", "All bills in one Excel file (export only).") {
