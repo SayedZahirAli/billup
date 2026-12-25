@@ -7,3 +7,5 @@ build/
 *.apk
 *.aab
 node_modules/
+*.jks
+*.keystore

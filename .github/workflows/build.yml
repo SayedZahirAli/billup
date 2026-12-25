@@ -23,7 +23,20 @@ jobs:
         with:
           gradle-version: 8.7
 
+      - name: Prepare signing key
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            echo "$KEYSTORE_BASE64" | base64 -d > app/billup.jks
+            echo "Using the fixed signing key."
+          else
+            echo "No signing key secret found; using a temporary key."
+          fi
+
       - name: Build debug APK
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
         run: gradle assembleDebug --stacktrace
 
       - uses: actions/upload-artifact@v4

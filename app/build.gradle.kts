@@ -17,7 +17,25 @@ android {
         versionName = "1.0.$build"
     }
 
+    // A fixed key (from GitHub secrets) lets a new APK install over the old app and keep its data.
+    // Without the secrets the build still works, but with a temporary key.
+    val keystorePassword = System.getenv("KEYSTORE_PASSWORD")
+    val keystoreFile = file("billup.jks")
+    if (!keystorePassword.isNullOrEmpty() && keystoreFile.exists()) {
+        signingConfigs {
+            create("billup") {
+                storeFile = keystoreFile
+                storePassword = keystorePassword
+                keyAlias = "billup"
+                keyPassword = keystorePassword
+            }
+        }
+    }
+
     buildTypes {
+        debug {
+            signingConfigs.findByName("billup")?.let { signingConfig = it }
+        }
         release {
             isMinifyEnabled = false
         }
