@@ -7,6 +7,7 @@ Offline billing app for Android (Kotlin + Jetpack Compose). Cash billing: no cus
 - Bills: list of bills, edit, share, delete
 - Products: name, purchase price, selling price, purchased from (add / edit / delete)
 - Products can have a photo (camera or gallery, kept on that phone only); tap a product to see it enlarged with its details
+- Web version: open the Vercel address on a computer, log in with the sync key (same data as the phones)
 - Settings tab (each option has its own page): sync, JSON backup and restore, Excel or CSV bulk upload for products, export, sample file
 - All data stays on the phone (works offline)
 

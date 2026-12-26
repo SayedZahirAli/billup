@@ -1,5 +1,103 @@
 <!DOCTYPE html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>BillUp sync server</title></head>
-<body style="font-family:sans-serif;padding:24px"><h1>BillUp sync server</h1>
-<p>The server is running. Enter this address in the BillUp app (Backup tab, Sync between phones).</p>
-<p><a href="/api/sync">Check status</a></p></body></html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>BillUp</title>
+<style>
+  :root { --blue:#1e5bd8; --bg:#f4f6fb; --line:#dde2ee; --text:#1c2230; --muted:#667085; --danger:#c0392b; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background:var(--bg); color:var(--text); }
+  [hidden] { display:none !important; }
+  header { background:#fff; border-bottom:1px solid var(--line); padding:10px 16px; display:flex; flex-wrap:wrap; gap:10px 20px; align-items:center; position:sticky; top:0; z-index:5; }
+  header h1 { font-size:20px; margin:0; color:var(--blue); }
+  nav { display:flex; gap:6px; flex:1; }
+  nav button { background:none; border:0; padding:8px 14px; border-radius:8px; font-size:15px; cursor:pointer; color:var(--muted); }
+  nav button.on { background:#e8eefc; color:var(--blue); font-weight:600; }
+  .right { display:flex; align-items:center; gap:8px; font-size:13px; color:var(--muted); }
+  .right .err { color:var(--danger); }
+  main { max-width:1050px; margin:0 auto; padding:16px; }
+  .card { background:#fff; border:1px solid var(--line); border-radius:12px; padding:16px; margin-bottom:16px; }
+  .card h2 { font-size:17px; margin:0 0 12px; }
+  .grid { display:grid; grid-template-columns: 1fr 1.3fr; gap:16px; align-items:start; }
+  @media (max-width: 800px) { .grid { grid-template-columns: 1fr; } }
+  input, button, select { font: inherit; }
+  input[type=text], input[type=number], input[type=password], input[type=search] { width:100%; padding:10px 12px; border:1px solid var(--line); border-radius:8px; background:#fff; }
+  input:focus { outline:2px solid #b9cdfa; border-color:var(--blue); }
+  label { display:block; font-size:13px; color:var(--muted); margin:10px 0 4px; }
+  button { border:1px solid var(--line); background:#fff; padding:9px 14px; border-radius:8px; cursor:pointer; }
+  button:hover { background:#f0f3fa; }
+  button.primary { background:var(--blue); color:#fff; border-color:var(--blue); }
+  button.primary:hover { background:#1849b0; }
+  button.danger { color:var(--danger); }
+  button.small { padding:5px 10px; font-size:13px; }
+  .row { display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
+  .row.grow > * { flex:1; }
+  table { width:100%; border-collapse:collapse; }
+  th, td { text-align:left; padding:9px 8px; border-bottom:1px solid var(--line); font-size:14px; vertical-align:middle; }
+  th { color:var(--muted); font-weight:600; font-size:12px; text-transform:uppercase; letter-spacing:.03em; }
+  td.num, th.num { text-align:right; }
+  td input[type=number] { width:80px; padding:6px 8px; }
+  .sug { display:flex; flex-direction:column; gap:6px; margin-top:10px; max-height:360px; overflow:auto; }
+  .sug button { text-align:left; display:flex; justify-content:space-between; gap:8px; }
+  .total { display:flex; justify-content:space-between; font-size:20px; font-weight:700; padding:12px 8px 4px; }
+  .muted { color:var(--muted); font-size:13px; }
+  .msg { background:#eef5ff; border:1px solid #cfe0ff; padding:10px 12px; border-radius:8px; margin-bottom:12px; font-size:14px; }
+  .tablewrap { overflow-x:auto; }
+  details summary { cursor:pointer; color:var(--blue); margin-top:12px; }
+  dialog { border:0; border-radius:14px; padding:20px; width:min(440px, 92vw); box-shadow:0 10px 40px rgba(0,0,0,.25); }
+  dialog::backdrop { background:rgba(20,25,40,.45); }
+  #toast { position:fixed; bottom:20px; left:50%; transform:translateX(-50%); background:#1c2230; color:#fff; padding:10px 18px; border-radius:10px; font-size:14px; opacity:0; pointer-events:none; transition:opacity .25s; z-index:20; }
+  #toast.show { opacity:1; }
+  #login { max-width:380px; margin:12vh auto; padding:0 16px; }
+</style>
+</head>
+<body>
+<div id="login" hidden>
+  <div class="card">
+    <h2 style="font-size:22px;color:var(--blue)">BillUp</h2>
+    <p class="muted">Enter your sync key. It is the same key you entered in the phone app.</p>
+    <form id="loginForm">
+      <label for="keyInput">Sync key</label>
+      <input id="keyInput" type="password" autocomplete="current-password" required>
+      <p id="loginErr" class="muted" style="color:var(--danger);min-height:1.2em"></p>
+      <button class="primary" style="width:100%" id="loginBtn">Log in</button>
+    </form>
+  </div>
+</div>
+
+<div id="app" hidden>
+  <header>
+    <h1>BillUp</h1>
+    <nav id="tabs">
+      <button data-tab="new" class="on">New Bill</button>
+      <button data-tab="bills">Bills</button>
+      <button data-tab="products">Products</button>
+    </nav>
+    <div class="right">
+      <span id="status"></span>
+      <button class="small" id="syncBtn">Sync now</button>
+      <button class="small" id="logoutBtn">Log out</button>
+    </div>
+  </header>
+  <main id="view"></main>
+</div>
+
+<dialog id="pdlg">
+  <form id="pform" method="dialog">
+    <h2 id="ptitle" style="margin-top:0">Product</h2>
+    <label for="pName">Name</label><input id="pName" type="text" required>
+    <label for="pBuy">Purchase price</label><input id="pBuy" type="number" step="any" min="0">
+    <label for="pSell">Selling price</label><input id="pSell" type="number" step="any" min="0" required>
+    <label for="pFrom">Purchased from</label><input id="pFrom" type="text">
+    <div class="row" style="margin-top:18px;justify-content:flex-end">
+      <button type="button" id="pCancel">Cancel</button>
+      <button type="submit" class="primary" id="pSave">Save</button>
+    </div>
+  </form>
+</dialog>
+<div id="toast"></div>
+<script src="core.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
