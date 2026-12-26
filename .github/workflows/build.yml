@@ -51,3 +51,15 @@ jobs:
           name: BillUp build ${{ github.run_number }}
           make_latest: true
           files: app/build/outputs/apk/debug/app-debug.apk
+
+      - name: Keep only the latest release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          keep="build-${{ github.run_number }}"
+          for tag in $(gh release list --limit 200 --json tagName --jq '.[].tagName'); do
+            if [ "$tag" != "$keep" ]; then gh release delete "$tag" --cleanup-tag --yes || true; fi
+          done
+          for tag in $(gh api "repos/${{ github.repository }}/tags?per_page=100" --jq '.[].name'); do
+            case "$tag" in build-*) if [ "$tag" != "$keep" ]; then gh api -X DELETE "repos/${{ github.repository }}/git/refs/tags/$tag" || true; fi;; esac
+          done
