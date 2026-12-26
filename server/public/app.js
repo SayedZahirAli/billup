@@ -27,6 +27,7 @@
   var editingId = null;
   var syncing = false, again = false, timer = null, lastError = '';
   var productFilter = '', productMsg = '';
+  var pf = { sort: 'az', min: '', max: '', from: '' };
 
   var toastTimer;
   function toast(text) {
@@ -338,8 +339,30 @@
   // ---------- products ----------
   function renderProducts() {
     var term = productFilter.trim().toLowerCase();
-    var list = model.products.filter(function (p) { return !term || p.name.toLowerCase().indexOf(term) >= 0; })
-      .sort(function (a, b) { return a.name.localeCompare(b.name); });
+    var lo = parseFloat(pf.min), hi = parseFloat(pf.max);
+    var list = model.products.filter(function (p) {
+      return (!term || p.name.toLowerCase().indexOf(term) >= 0 || (p.from || '').toLowerCase().indexOf(term) >= 0) &&
+        (isNaN(lo) || p.price >= lo) && (isNaN(hi) || p.price <= hi) &&
+        (!pf.from || (p.from || '').trim().toLowerCase() === pf.from.toLowerCase());
+    });
+    var sorts = {
+      az: function (a, b) { return a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' }); },
+      za: function (a, b) { return b.name.localeCompare(a.name, undefined, { numeric: true, sensitivity: 'base' }); },
+      sell_up: function (a, b) { return a.price - b.price; },
+      sell_down: function (a, b) { return b.price - a.price; },
+      buy_up: function (a, b) { return a.purchase - b.purchase; },
+      buy_down: function (a, b) { return b.purchase - a.purchase; },
+      profit: function (a, b) { return (b.price - b.purchase) - (a.price - a.purchase); },
+      newest: function (a, b) { return (b.updatedAt || 0) - (a.updatedAt || 0); },
+      oldest: function (a, b) { return (a.updatedAt || 0) - (b.updatedAt || 0); }
+    };
+    list.sort(sorts[pf.sort] || sorts.az);
+    var froms = [];
+    model.products.forEach(function (p) { var f = (p.from || '').trim(); if (f && froms.indexOf(f) < 0) froms.push(f); });
+    froms.sort(function (a, b) { return a.localeCompare(b); });
+    var sortOpts = [['az', 'Name A to Z'], ['za', 'Name Z to A'], ['sell_up', 'Selling price: low to high'], ['sell_down', 'Selling price: high to low'],
+      ['buy_up', 'Purchase price: low to high'], ['buy_down', 'Purchase price: high to low'], ['profit', 'Profit: high to low'],
+      ['newest', 'Recently changed first'], ['oldest', 'Least recently changed first']];
     $('view').innerHTML =
       (productMsg ? '<div class="msg">' + esc(productMsg) + '</div>' : '') +
       '<div class="card"><div class="row">' +
@@ -349,6 +372,13 @@
       '<button id="pExport">Export CSV</button>' +
       '<input id="pFile" type="file" accept=".csv,.xlsx,.xls,text/csv" hidden>' +
       '<input id="pSearch" type="search" placeholder="Search products..." style="flex:1;min-width:160px" value="' + esc(productFilter) + '">' +
+      '</div><div class="row" style="margin-top:10px">' +
+      '<label>Sort <select id="fSort">' + sortOpts.map(function (o) { return '<option value="' + o[0] + '"' + (pf.sort === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select></label>' +
+      '<label>Selling price from <input id="fMin" type="number" min="0" step="any" style="width:90px" value="' + esc(pf.min) + '"></label>' +
+      '<label>to <input id="fMax" type="number" min="0" step="any" style="width:90px" value="' + esc(pf.max) + '"></label>' +
+      '<label>Purchased from <select id="fFrom"><option value="">All</option>' + froms.map(function (f) { return '<option' + (pf.from === f ? ' selected' : '') + '>' + esc(f) + '</option>'; }).join('') + '</select></label>' +
+      '<button class="small" id="fClear">Clear filters</button>' +
+      '<span class="muted">Showing ' + list.length + ' of ' + model.products.length + '</span>' +
       '</div><p class="muted" style="margin-bottom:0">Columns: Name, Purchase Price, Selling Price, Purchased From. A product with the same name is updated. Photos are only in the phone app.</p></div>' +
       '<div class="card tablewrap">' + (list.length
         ? '<table><thead><tr><th>Name</th><th class="num">Buy</th><th class="num">Sell</th><th>From</th><th></th></tr></thead><tbody>' +
@@ -366,6 +396,12 @@
       renderProducts();
       var s = $('pSearch'); s.focus(); s.setSelectionRange(pos, pos);
     });
+    $('fSort').addEventListener('change', function (e) { pf.sort = e.target.value; renderProducts(); });
+    $('fFrom').addEventListener('change', function (e) { pf.from = e.target.value; renderProducts(); });
+    ['fMin', 'fMax'].forEach(function (id) {
+      $(id).addEventListener('change', function (e) { pf[id === 'fMin' ? 'min' : 'max'] = e.target.value; renderProducts(); });
+    });
+    $('fClear').addEventListener('click', function () { pf.min = ''; pf.max = ''; pf.from = ''; renderProducts(); });
     $('pUpload').addEventListener('click', function () { $('pFile').click(); });
     $('pFile').addEventListener('change', function (e) { if (e.target.files[0]) importFile(e.target.files[0]); });
     $('pSample').addEventListener('click', function () {

@@ -14,6 +14,10 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.DropdownMenu
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -625,6 +629,43 @@ fun ProductsScreen(state: AppState) {
     var photoUri by remember { mutableStateOf<Uri?>(null) }
     var photoRemoved by remember { mutableStateOf(false) }
     val context = LocalContext.current
+    // Search, sort and filters for the list.
+    var query by remember { mutableStateOf("") }
+    var sortBy by remember { mutableStateOf(0) }
+    var sortMenu by remember { mutableStateOf(false) }
+    var showFilters by remember { mutableStateOf(false) }
+    var minPrice by remember { mutableStateOf("") }
+    var maxPrice by remember { mutableStateOf("") }
+    var supplier by remember { mutableStateOf("") }
+    val sortNames = listOf(
+        "Name A to Z", "Name Z to A", "Selling price: low to high", "Selling price: high to low",
+        "Purchase price: low to high", "Purchase price: high to low", "Profit: high to low", "Newest first", "Oldest first"
+    )
+    val suppliers = remember(state.products.size, state.changeCounter) {
+        state.products.map { it.purchasedFrom.trim() }.filter { it.isNotEmpty() }.distinct().sortedBy { it.lowercase() }
+    }
+    val shown = remember(state.products.toList(), query, sortBy, minPrice, maxPrice, supplier) {
+        val lo = minPrice.toDoubleOrNull()
+        val hi = maxPrice.toDoubleOrNull()
+        val q = query.trim().lowercase()
+        val filtered = state.products.filter { p ->
+            (q.isEmpty() || p.name.lowercase().contains(q) || p.purchasedFrom.lowercase().contains(q)) &&
+                (lo == null || p.price >= lo) && (hi == null || p.price <= hi) &&
+                (supplier.isEmpty() || p.purchasedFrom.trim().equals(supplier, ignoreCase = true))
+        }
+        when (sortBy) {
+            0 -> filtered.sortedBy { it.name.lowercase() }
+            1 -> filtered.sortedByDescending { it.name.lowercase() }
+            2 -> filtered.sortedBy { it.price }
+            3 -> filtered.sortedByDescending { it.price }
+            4 -> filtered.sortedBy { it.purchasePrice }
+            5 -> filtered.sortedByDescending { it.purchasePrice }
+            6 -> filtered.sortedByDescending { it.price - it.purchasePrice }
+            7 -> filtered.sortedByDescending { it.id }
+            else -> filtered.sortedBy { it.id }
+        }
+    }
+    val filtersOn = minPrice.isNotBlank() || maxPrice.isNotBlank() || supplier.isNotEmpty()
     viewing?.let { p ->
         val big = remember(p.id, state.photoVersion) { ProductPhotos.loadFile(context, p.id, 1024) }
         AlertDialog(
@@ -698,14 +739,85 @@ fun ProductsScreen(state: AppState) {
                 }
             }
         }
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            OutlinedTextField(
+                value = query,
+                onValueChange = { query = it },
+                label = { Text("Search products") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(modifier = Modifier.weight(1f)) {
+                    OutlinedButton(onClick = { sortMenu = true }, modifier = Modifier.fillMaxWidth()) {
+                        Text("Sort: ${sortNames[sortBy]}", maxLines = 1)
+                    }
+                    DropdownMenu(expanded = sortMenu, onDismissRequest = { sortMenu = false }) {
+                        sortNames.forEachIndexed { i, name ->
+                            DropdownMenuItem(text = { Text(name) }, onClick = { sortBy = i; sortMenu = false })
+                        }
+                    }
+                }
+                OutlinedButton(onClick = { showFilters = !showFilters }) {
+                    Text(if (filtersOn) "Filters (on)" else "Filters")
+                }
+            }
+            if (showFilters) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = minPrice,
+                        onValueChange = { minPrice = it },
+                        label = { Text("Min selling price") },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        modifier = Modifier.weight(1f)
+                    )
+                    OutlinedTextField(
+                        value = maxPrice,
+                        onValueChange = { maxPrice = it },
+                        label = { Text("Max selling price") },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+                if (suppliers.isNotEmpty()) {
+                    Text("Purchased from", style = MaterialTheme.typography.labelMedium)
+                    Row(
+                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        suppliers.forEach { name ->
+                            FilterChip(
+                                selected = supplier.equals(name, ignoreCase = true),
+                                onClick = { supplier = if (supplier.equals(name, ignoreCase = true)) "" else name },
+                                label = { Text(name) }
+                            )
+                        }
+                    }
+                }
+                if (filtersOn) {
+                    TextButton(onClick = { minPrice = ""; maxPrice = ""; supplier = "" }) { Text("Clear filters") }
+                }
+            }
+            Text(
+                "Showing ${shown.size} of ${state.products.size}",
+                style = MaterialTheme.typography.bodySmall
+            )
+        }
         if (state.products.isEmpty()) {
             Text("No products yet.", modifier = Modifier.padding(horizontal = 16.dp))
+        } else if (shown.isEmpty()) {
+            Text("No product matches.", modifier = Modifier.padding(horizontal = 16.dp))
         }
         LazyColumn(
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            items(state.products, key = { it.id }) { p ->
+            items(shown, key = { it.id }) { p ->
                 Card(modifier = Modifier.fillMaxWidth().clickable { viewing = p }) {
                     Row(
                         modifier = Modifier.padding(start = 12.dp, top = 4.dp, bottom = 4.dp, end = 4.dp),
