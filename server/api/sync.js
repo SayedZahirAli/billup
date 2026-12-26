@@ -29,15 +29,15 @@ export default async function handler(req, res) {
     if (req.method === 'GET') {
       res.status(200).json({
         ok: true,
-        syncKeySet: !!process.env.SYNC_KEY && process.env.SYNC_KEY.length >= 12,
+        syncKeySet: !!process.env.SYNC_KEY && process.env.SYNC_KEY.length >= 8,
         databaseSet: !!process.env.DATABASE_URL
       });
       return;
     }
     if (req.method !== 'POST') throw new HttpError(405, 'Use POST');
     const expected = process.env.SYNC_KEY;
-    if (!expected || expected.length < 12) {
-      throw new HttpError(500, 'SYNC_KEY is not set (use at least 12 characters) in Vercel environment variables.');
+    if (!expected || expected.length < 8) {
+      throw new HttpError(500, 'SYNC_KEY is not set (use at least 8 characters) in Vercel environment variables.');
     }
     if (!keyMatches(req.headers['x-sync-key'], expected)) throw new HttpError(401, 'Wrong sync key');
 
