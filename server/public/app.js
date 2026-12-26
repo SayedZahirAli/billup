@@ -39,20 +39,34 @@
 
   // ---------- server ----------
   function post(req) {
+    var ctl = new AbortController();
+    var to = setTimeout(function () { ctl.abort(); }, 25000);
     return fetch('/api/sync', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'x-sync-key': key },
-      body: JSON.stringify(req)
+      body: JSON.stringify(req),
+      signal: ctl.signal
     }).then(function (res) {
+      clearTimeout(to);
       if (res.status === 401) { var e = new Error('Wrong sync key'); e.code = 401; throw e; }
       if (!res.ok) throw new Error('Server replied ' + res.status);
       return res.json();
+    }, function (err) {
+      clearTimeout(to);
+      throw err.name === 'AbortError' ? new Error('The server did not answer in time') : err;
     });
   }
 
+  // A loading box that blocks clicks while the person waits for a sync.
+  function setBusy(on, text) {
+    $('busyText').textContent = text || 'Syncing your data...';
+    $('busy').hidden = !on;
+  }
+  $('busySkip').addEventListener('click', function () { setBusy(false); });
+
   function setStatus() {
     var el = $('status');
-    if (syncing) { el.textContent = 'Syncing...'; el.className = ''; return; }
+    if (syncing) { el.innerHTML = '<span class="mini"></span> Syncing...'; el.className = ''; return; }
     if (lastError) { el.textContent = lastError; el.className = 'err'; return; }
     el.className = '';
     el.textContent = model.lastSyncMs ? 'Synced ' + new Date(model.lastSyncMs).toLocaleTimeString() : 'Not synced yet';
@@ -63,10 +77,11 @@
     timer = setTimeout(doSync, ms);
   }
 
-  function doSync() {
+  function doSync(blocking) {
     if (!key) return Promise.resolve();
     if (syncing) { again = true; return Promise.resolve(); }
     syncing = true; lastError = ''; setStatus();
+    if (blocking === true) setBusy(true);
     return model.sync(post).then(function (r) {
       afterSync(r);
     }).catch(function (e) {
@@ -74,6 +89,7 @@
       lastError = 'Sync failed: ' + e.message;
     }).then(function () {
       syncing = false;
+      setBusy(false);
       setStatus();
       if (again) { again = false; scheduleSync(300); }
     });
@@ -123,11 +139,13 @@
   });
   $('logoutBtn').addEventListener('click', function () {
     function out() { lsDel(KEY_NAME); lsDel(DATA_NAME); location.reload(); }
+    setBusy(true, 'Saving your changes...');
     model.sync(post).then(out).catch(function () {
+      setBusy(false);
       if (confirm('Could not sync. Changes made on this computer since the last sync will be lost. Log out anyway?')) out();
     });
   });
-  $('syncBtn').addEventListener('click', function () { doSync().then(function () { toast(lastError || 'Synced'); }); });
+  $('syncBtn').addEventListener('click', function () { doSync(true).then(function () { toast(lastError || 'Synced'); }); });
 
   // ---------- tabs ----------
   $('tabs').addEventListener('click', function (e) {
@@ -447,5 +465,5 @@
   document.addEventListener('visibilitychange', function () { if (!document.hidden && key) doSync(); });
   window.addEventListener('online', function () { if (key) doSync(); });
 
-  if (key) { showApp(); doSync(); } else showLogin('');
+  if (key) { showApp(); doSync(true); } else showLogin('');
 })();

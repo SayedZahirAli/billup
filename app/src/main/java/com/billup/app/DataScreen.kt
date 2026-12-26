@@ -289,7 +289,7 @@ fun DataScreen(state: AppState) {
             )
             ActionButton(if (state.syncing) "Syncing..." else "Save and sync now") {
                 state.saveSyncSettings(urlText, keyText)
-                scope.launch { message = state.syncNow() }
+                scope.launch { message = state.syncNow(true) }
             }
             if (state.syncStatus.isNotEmpty() || state.lastSyncMs != 0L) {
                 Text(

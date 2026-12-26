@@ -67,6 +67,8 @@ class AppState(context: Context) {
     var syncUrl by mutableStateOf(prefs.getString("sync_url", "") ?: "")
     var syncKey by mutableStateOf(prefs.getString("sync_key", "") ?: "")
     var syncing by mutableStateOf(false)
+    /** True while a sync that the person is waiting for runs (shows a loading box that blocks taps). */
+    var blockingSync by mutableStateOf(false)
     var syncStatus by mutableStateOf("")
     var lastSyncMs by mutableStateOf(prefs.getLong("sync_last_ok", 0L))
     var changeCounter by mutableStateOf(0)
@@ -411,10 +413,11 @@ class AppState(context: Context) {
     }
 
     /** Sends local changes to the server and receives changes from the other phones. */
-    suspend fun syncNow(): String {
+    suspend fun syncNow(blocking: Boolean = false): String {
         if (!syncConfigured) return "Sync is not set up."
         if (syncing) return "A sync is already running."
         syncing = true
+        blockingSync = blocking
         syncStatus = "Syncing..."
         val startMs = nextId()
         return try {
@@ -434,6 +437,7 @@ class AppState(context: Context) {
             msg
         } finally {
             syncing = false
+            blockingSync = false
         }
     }
 

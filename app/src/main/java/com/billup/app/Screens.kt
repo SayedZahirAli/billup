@@ -42,6 +42,8 @@ import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.ShoppingCart
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Card
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -68,6 +70,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.layout.ContentScale
@@ -79,6 +83,7 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -123,11 +128,30 @@ fun BillUpApp(state: AppState) {
     val updateScope = rememberCoroutineScope()
     var offered by remember { mutableStateOf<UpdateInfo?>(null) }
     var updateNote by remember { mutableStateOf("") }
+    var checking by remember { mutableStateOf(true) }
     LaunchedEffect(Unit) {
-        try {
-            offered = checkForUpdate(appContext)
+        val found = try {
+            withTimeoutOrNull(8000) { checkForUpdate(appContext) }
         } catch (e: Exception) {
+            null
         }
+        // If the person tapped Skip meanwhile, a late answer is ignored.
+        if (checking) offered = found
+        checking = false
+    }
+    if (checking) {
+        AlertDialog(
+            onDismissRequest = {},
+            title = { Text("Checking for updates") },
+            text = {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    CircularProgressIndicator(modifier = Modifier.size(28.dp), strokeWidth = 3.dp)
+                    Spacer(modifier = Modifier.width(16.dp))
+                    Text("Please wait...")
+                }
+            },
+            confirmButton = { TextButton(onClick = { checking = false }) { Text("Skip") } }
+        )
     }
     offered?.let { u ->
         AlertDialog(
@@ -156,8 +180,8 @@ fun BillUpApp(state: AppState) {
     }
 
     // Sync: at start, shortly after every change, and once a minute while the app is open.
-    LaunchedEffect(state.syncConfigured) {
-        if (state.syncConfigured) state.syncNow()
+    LaunchedEffect(state.syncConfigured, checking) {
+        if (state.syncConfigured && !checking) state.syncNow(blocking = true)
     }
     LaunchedEffect(state.changeCounter, state.syncConfigured) {
         if (state.syncConfigured && state.changeCounter > 0) {
@@ -171,8 +195,17 @@ fun BillUpApp(state: AppState) {
             state.syncNow()
         }
     }
+    Box(modifier = Modifier.fillMaxSize()) {
     Scaffold(
-        topBar = { TopAppBar(title = { Text("BillUp") }) },
+        topBar = {
+            Column {
+                TopAppBar(title = { Text("BillUp") })
+                // A thin bar for quiet background syncs; the big loading box is for syncs you wait for.
+                if (state.syncing && !state.blockingSync) {
+                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                }
+            }
+        },
         bottomBar = {
             NavigationBar {
                 tabs.forEachIndexed { i, pair ->
@@ -205,6 +238,34 @@ fun BillUpApp(state: AppState) {
                 }
             }
         }
+    }
+    if (state.blockingSync) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color(0x99000000))
+                .pointerInput(Unit) {
+                    awaitPointerEventScope {
+                        while (true) {
+                            awaitPointerEvent().changes.forEach { it.consume() }
+                        }
+                    }
+                },
+            contentAlignment = Alignment.Center
+        ) {
+            Card {
+                Column(
+                    modifier = Modifier.padding(24.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    CircularProgressIndicator()
+                    Text("Syncing your data...")
+                    TextButton(onClick = { state.blockingSync = false }) { Text("Continue without waiting") }
+                }
+            }
+        }
+    }
     }
 }
 

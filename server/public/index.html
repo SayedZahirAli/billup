@@ -49,6 +49,11 @@
   dialog::backdrop { background:rgba(20,25,40,.45); }
   #toast { position:fixed; bottom:20px; left:50%; transform:translateX(-50%); background:#1c2230; color:#fff; padding:10px 18px; border-radius:10px; font-size:14px; opacity:0; pointer-events:none; transition:opacity .25s; z-index:20; }
   #toast.show { opacity:1; }
+  #busy { position:fixed; inset:0; background:rgba(20,25,40,.55); display:flex; align-items:center; justify-content:center; z-index:50; }
+  #busy .box { background:#fff; border-radius:14px; padding:26px 30px; text-align:center; display:flex; flex-direction:column; gap:14px; align-items:center; }
+  .spin { width:38px; height:38px; border:4px solid #dbe4fb; border-top-color:var(--blue); border-radius:50%; animation:sp .8s linear infinite; }
+  .mini { display:inline-block; width:12px; height:12px; border:2px solid #dbe4fb; border-top-color:var(--blue); border-radius:50%; animation:sp .8s linear infinite; vertical-align:-2px; }
+  @keyframes sp { to { transform:rotate(360deg); } }
   #login { max-width:380px; margin:12vh auto; padding:0 16px; }
 </style>
 </head>
@@ -96,6 +101,13 @@
     </div>
   </form>
 </dialog>
+<div id="busy" hidden>
+  <div class="box">
+    <div class="spin"></div>
+    <div id="busyText">Syncing your data...</div>
+    <button class="small" id="busySkip">Continue without waiting</button>
+  </div>
+</div>
 <div id="toast"></div>
 <script src="core.js"></script>
 <script src="app.js"></script>
