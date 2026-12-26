@@ -1,8 +1,17 @@
 package com.billup.app
 
 import android.net.Uri
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -27,6 +36,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import kotlinx.coroutines.launch
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
@@ -194,6 +204,30 @@ fun DataScreen(state: AppState) {
 
     val day = SimpleDateFormat("yyyyMMdd", Locale.US).format(Date())
 
+    BackHandler(enabled = state.settingsPage.isNotEmpty()) {
+        state.settingsPage = ""
+        message = ""
+    }
+    val menu = listOf(
+        Triple("sync", "Sync between phones", if (state.syncConfigured) "On" else "Off"),
+        Triple("backup", "Backup and restore", "Save your data or bring it back"),
+        Triple("merge", "Use data from another phone", "Merge a backup file"),
+        Triple("auto", "Automatic daily copy", "Saved in Downloads"),
+        Triple("products", "Products (Excel / CSV)", "Bulk upload, sample, export"),
+        Triple("bills", "Bills (Excel)", "Export all bills"),
+        Triple("updates", "App updates", "Build ${installedBuild(context)}")
+    )
+
+    AnimatedContent(
+        targetState = state.settingsPage,
+        transitionSpec = {
+            val forward = targetState.isNotEmpty()
+            val dir = if (forward) 1 else -1
+            (slideInHorizontally(tween(260)) { full -> full * dir / 4 } + fadeIn(tween(260))) togetherWith
+                (slideOutHorizontally(tween(260)) { full -> -full * dir / 4 } + fadeOut(tween(140)))
+        },
+        label = "settings"
+    ) { p ->
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -201,13 +235,43 @@ fun DataScreen(state: AppState) {
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
+        if (p.isNotEmpty()) {
+            TextButton(onClick = {
+                state.settingsPage = ""
+                message = ""
+            }) { Text("\u2039 Settings") }
+        }
         if (message.isNotEmpty()) {
             Card(modifier = Modifier.fillMaxWidth()) {
                 Text(message, modifier = Modifier.padding(12.dp))
             }
         }
 
-        Section(
+        if (p.isEmpty()) {
+            menu.forEach { (key, title, subtitle) ->
+                Card(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable {
+                            message = ""
+                            state.settingsPage = key
+                        }
+                ) {
+                    Row(
+                        modifier = Modifier.padding(16.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(title, style = MaterialTheme.typography.titleMedium)
+                            Text(subtitle, style = MaterialTheme.typography.bodySmall)
+                        }
+                        Text("\u203A", style = MaterialTheme.typography.titleLarge)
+                    }
+                }
+            }
+        }
+
+        if (p == "sync") Section(
             "Sync between phones",
             "Enter the same server address and sync key on every phone. Data is then shared automatically " +
                 "and bill numbers form one series. Bills made without internet show \"number pending\" until the next sync."
@@ -244,7 +308,7 @@ fun DataScreen(state: AppState) {
             }
         }
 
-        Section(
+        if (p == "backup") Section(
             "Backup / Restore",
             "Right now: ${state.products.size} products, ${state.bills.size} bills. " +
                 "Last backup: ${if (state.lastBackupMs == 0L) "never" else formatDate(state.lastBackupMs)}. " +
@@ -267,7 +331,7 @@ fun DataScreen(state: AppState) {
             }
         }
 
-        Section(
+        if (p == "merge") Section(
             "Use data from another phone",
             "Create a backup on the other phone, send the file here, then merge it. " +
                 "Nothing is deleted: new products and bills are added, and clashing bill numbers are renumbered."
@@ -277,7 +341,7 @@ fun DataScreen(state: AppState) {
             }
         }
 
-        Section(
+        if (p == "auto") Section(
             "Automatic daily copy",
             if (android.os.Build.VERSION.SDK_INT >= 29) {
                 "A copy is saved once a day in the Downloads/BillUp folder when you open the app (last 7 are kept). " +
@@ -288,14 +352,14 @@ fun DataScreen(state: AppState) {
             }
         ) {}
 
-        Section(
+        if (p == "products") Section(
             "Products (Excel / CSV)",
             "Columns: Name, Purchase Price, Selling Price, Purchased From. A product with the same name is updated."
         ) {
             BulkUploadBar(state) { message = it }
         }
 
-        Section(
+        if (p == "updates") Section(
             "App updates",
             "Installed version: build ${installedBuild(context)}. When a new version is published on GitHub, " +
                 "you can install it here. Your data is kept."
@@ -328,12 +392,13 @@ fun DataScreen(state: AppState) {
             }
         }
 
-        Section("Bills (Excel)", "All bills in one Excel file (export only).") {
+        if (p == "bills") Section("Bills (Excel)", "All bills in one Excel file (export only).") {
             ActionButton("Export bills") {
                 exportKind = "bills"
                 exportLauncher.launch("BillUp-bills.xlsx")
             }
         }
+    }
     }
 
     pendingRestore?.let { text ->

@@ -46,6 +46,8 @@ class AppState(context: Context) {
     val bills = mutableStateListOf<Bill>()
     val cart = mutableStateListOf<BillItem>()
     var editingBillId by mutableStateOf<Long?>(null)
+    /** Which Settings page is open ("" = the Settings menu). */
+    var settingsPage by mutableStateOf("")
     var lastBackupMs by mutableStateOf(prefs.getLong("last_backup", 0L))
     var lastAutoMs by mutableStateOf(prefs.getLong("last_auto", 0L))
 

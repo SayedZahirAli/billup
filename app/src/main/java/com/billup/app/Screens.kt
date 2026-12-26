@@ -109,7 +109,7 @@ fun BillUpApp(state: AppState) {
         "New Bill" to Icons.Default.Add,
         "Bills" to Icons.Default.Menu,
         "Products" to Icons.Default.ShoppingCart,
-        "Backup" to Icons.Default.Settings
+        "Settings" to Icons.Default.Settings
     )
     // Look for a new version once when the app opens.
     val appContext = LocalContext.current
@@ -191,7 +191,7 @@ fun BillUpApp(state: AppState) {
                 label = "tabs"
             ) { current ->
                 when (current) {
-                    0 -> NewBillScreen(state, onSaved = { tab = 1 }, onGoBackup = { tab = 3 })
+                    0 -> NewBillScreen(state, onSaved = { tab = 1 }, onGoBackup = { state.settingsPage = "backup"; tab = 3 })
                     1 -> BillsScreen(state, onEdit = { tab = 0 })
                     2 -> ProductsScreen(state)
                     else -> DataScreen(state)

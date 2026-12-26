@@ -6,7 +6,7 @@ Offline billing app for Android (Kotlin + Jetpack Compose). Cash billing: no cus
 - New Bill: type a product name, pick it from suggestions, type the quantity, save
 - Bills: list of bills, edit, share, delete
 - Products: name, purchase price, selling price, purchased from (add / edit / delete)
-- Backup tab: JSON backup and restore, Excel or CSV bulk upload for products, export, sample file
+- Settings tab (each option has its own page): sync, JSON backup and restore, Excel or CSV bulk upload for products, export, sample file
 - All data stays on the phone (works offline)
 
 ## Getting the APK
