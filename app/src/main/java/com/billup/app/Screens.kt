@@ -2,6 +2,7 @@ package com.billup.app
 
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -9,6 +10,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -18,7 +20,10 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -62,8 +67,10 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontWeight
@@ -214,7 +221,8 @@ fun FormDialog(
     initial: List<String>,
     confirmText: String,
     onDismiss: () -> Unit,
-    onConfirm: (List<String>) -> Unit
+    onConfirm: (List<String>) -> Unit,
+    extra: (@Composable () -> Unit)? = null
 ) {
     val values = remember { mutableStateListOf<String>().apply { addAll(initial) } }
     val valid = specs.indices.all { i ->
@@ -244,6 +252,7 @@ fun FormDialog(
                         )
                     )
                 }
+                extra?.invoke()
             }
         },
         confirmButton = {
@@ -551,6 +560,49 @@ fun ProductsScreen(state: AppState) {
     var editing by remember { mutableStateOf<Product?>(null) }
     var bulkMessage by remember { mutableStateOf("") }
     var productToDelete by remember { mutableStateOf<Product?>(null) }
+    var viewing by remember { mutableStateOf<Product?>(null) }
+    var photoUri by remember { mutableStateOf<Uri?>(null) }
+    var photoRemoved by remember { mutableStateOf(false) }
+    val context = LocalContext.current
+    viewing?.let { p ->
+        val big = remember(p.id, state.photoVersion) { ProductPhotos.loadFile(context, p.id, 1024) }
+        AlertDialog(
+            onDismissRequest = { viewing = null },
+            text = {
+                Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    if (big != null) {
+                        Image(
+                            bitmap = big,
+                            contentDescription = p.name,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(max = 380.dp)
+                                .clip(RoundedCornerShape(8.dp)),
+                            contentScale = ContentScale.Fit
+                        )
+                    } else {
+                        Text("No photo for this product yet. Tap Edit to add one.")
+                    }
+                    Text(p.name, style = MaterialTheme.typography.titleLarge)
+                    Text("Selling price: ${money(p.price)}")
+                    Text("Purchase price: ${money(p.purchasePrice)}")
+                    if (p.purchasedFrom.isNotBlank()) Text("Purchased from: ${p.purchasedFrom}")
+                }
+            },
+            confirmButton = { TextButton(onClick = { viewing = null }) { Text("Close") } },
+            dismissButton = {
+                TextButton(onClick = {
+                    photoUri = null
+                    photoRemoved = false
+                    editing = p
+                    viewing = null
+                }) { Text("Edit") }
+            }
+        )
+    }
     productToDelete?.let { p ->
         AlertDialog(
             onDismissRequest = { productToDelete = null },
@@ -571,7 +623,11 @@ fun ProductsScreen(state: AppState) {
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Button(
-                onClick = { showAdd = true },
+                onClick = {
+                    photoUri = null
+                    photoRemoved = false
+                    showAdd = true
+                },
                 modifier = Modifier.fillMaxWidth()
             ) { Text("+ Add product") }
             BulkUploadBar(state) { bulkMessage = it }
@@ -589,11 +645,25 @@ fun ProductsScreen(state: AppState) {
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             items(state.products, key = { it.id }) { p ->
-                Card(modifier = Modifier.fillMaxWidth()) {
+                Card(modifier = Modifier.fillMaxWidth().clickable { viewing = p }) {
                     Row(
                         modifier = Modifier.padding(start = 12.dp, top = 4.dp, bottom = 4.dp, end = 4.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
+                        val thumb = remember(p.id, state.photoVersion) {
+                            ProductPhotos.loadFile(context, p.id, 160)
+                        }
+                        if (thumb != null) {
+                            Image(
+                                bitmap = thumb,
+                                contentDescription = null,
+                                modifier = Modifier
+                                    .size(56.dp)
+                                    .clip(RoundedCornerShape(8.dp)),
+                                contentScale = ContentScale.Crop
+                            )
+                            Spacer(modifier = Modifier.width(12.dp))
+                        }
                         Column(modifier = Modifier.weight(1f)) {
                             Text(p.name, style = MaterialTheme.typography.titleMedium)
                             Text("Buy ${money(p.purchasePrice)}  |  Sell ${money(p.price)}")
@@ -623,8 +693,19 @@ fun ProductsScreen(state: AppState) {
             confirmText = "Add",
             onDismiss = { showAdd = false },
             onConfirm = { v ->
-                state.addProduct(v[0], v[1].toDoubleOrNull() ?: 0.0, v[2].toDoubleOrNull() ?: 0.0, v[3])
+                val id = state.addProduct(v[0], v[1].toDoubleOrNull() ?: 0.0, v[2].toDoubleOrNull() ?: 0.0, v[3])
+                photoUri?.let { if (ProductPhotos.saveFrom(context, id, it)) state.photoChanged() }
+                photoUri = null
                 showAdd = false
+            },
+            extra = {
+                ProductPhotoPicker(
+                    existingId = null,
+                    picked = photoUri,
+                    removed = false,
+                    onPick = { photoUri = it },
+                    onRemove = { photoUri = null }
+                )
             }
         )
     }
@@ -644,7 +725,29 @@ fun ProductsScreen(state: AppState) {
                         purchasedFrom = v[3]
                     )
                 )
+                if (photoRemoved) {
+                    ProductPhotos.delete(context, p.id)
+                    state.photoChanged()
+                }
+                photoUri?.let { if (ProductPhotos.saveFrom(context, p.id, it)) state.photoChanged() }
+                photoUri = null
+                photoRemoved = false
                 editing = null
+            },
+            extra = {
+                ProductPhotoPicker(
+                    existingId = p.id,
+                    picked = photoUri,
+                    removed = photoRemoved,
+                    onPick = {
+                        photoUri = it
+                        photoRemoved = false
+                    },
+                    onRemove = {
+                        photoUri = null
+                        photoRemoved = true
+                    }
+                )
             }
         )
     }

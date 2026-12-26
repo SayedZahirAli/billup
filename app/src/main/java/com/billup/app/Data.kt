@@ -39,6 +39,15 @@ data class Bill(
 class Tomb(val id: Long, val updatedAt: Long)
 
 class AppState(context: Context) {
+    private val appContext = context.applicationContext
+
+    /** Goes up whenever a product photo is added, changed or removed, so lists reload the pictures. */
+    var photoVersion by mutableStateOf(0)
+
+    fun photoChanged() {
+        photoVersion++
+    }
+
     private val prefs =
         context.applicationContext.getSharedPreferences("billup_data", Context.MODE_PRIVATE)
 
@@ -95,10 +104,13 @@ class AppState(context: Context) {
     }
 
     // ---- Products ----
-    fun addProduct(name: String, purchasePrice: Double, price: Double, purchasedFrom: String) {
-        products.add(Product(nextId(), name, purchasePrice, price, purchasedFrom, nextId()))
+    /** Adds a product and returns its id (needed to attach a photo). */
+    fun addProduct(name: String, purchasePrice: Double, price: Double, purchasedFrom: String): Long {
+        val id = nextId()
+        products.add(Product(id, name, purchasePrice, price, purchasedFrom, nextId()))
         save()
         touch()
+        return id
     }
 
     fun updateProduct(p: Product) {
@@ -112,6 +124,8 @@ class AppState(context: Context) {
 
     fun removeProduct(p: Product) {
         products.remove(p)
+        ProductPhotos.delete(appContext, p.id)
+        photoVersion++
         setTomb(tombProducts, p.id, nextId())
         save()
         touch()
